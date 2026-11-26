@@ -3,9 +3,51 @@
 import json
 import os
 import tempfile
+import time
+from argparse import ArgumentParser
 from pathlib import Path
 
 import numpy as np
+
+parser = ArgumentParser(description=__doc__)
+parser.add_argument("--serve", action="store_true", help="Serve a disposable playable browser fixture on port 8092")
+args = parser.parse_args()
+
+
+def serve_fixture(db, root):
+    """Use two generated faces so this playback test needs no private biometric data."""
+    import cv2
+    from server import create_app
+    from waitress import serve
+
+    frame = np.full((200, 320, 3), (225, 234, 226), dtype=np.uint8)
+    for x, y, color in [(10, 20, (92, 166, 213)), (200, 10, (104, 115, 175))]:
+        cv2.ellipse(frame, (x + 20, y + 25), (19, 24), 0, 0, 360, color, -1)
+        for eye in (13, 27):
+            cv2.circle(frame, (x + eye, y + 17), 2, (48, 46, 39), -1)
+        cv2.line(frame, (x + 14, y + 35), (x + 26, y + 34), (48, 46, 39), 2)
+        assert cv2.imwrite(str(root / f"crop-{x}.png"), frame[y:y+50, x:x+40])
+    # VP9 in MP4 is playable by both Firefox and Chromium on the test hosts.
+    writer = cv2.VideoWriter(str(root / "pair.mp4"), cv2.VideoWriter_fourcc(*"vp09"), 10, (320, 200))
+    assert writer.isOpened(), "OpenCV requires a VP9 encoder for the browser fixture"
+    try:
+        for i in range(20):
+            image = frame.copy()
+            cv2.putText(image, str(i), (140, 155), cv2.FONT_HERSHEY_SIMPLEX, 1, (30, 55, 40), 2)
+            writer.write(image)
+    finally:
+        writer.release()
+
+    delta = int(time.time()) - 300
+    db.execute("UPDATE feed.occurrences SET state='complete',input_path='pair.mp4',media_path='pair.mp4',scheduled_at=scheduled_at+?", (delta,))
+    db.execute("UPDATE sightings SET first=first+?, last=last+?, reviewed_at=reviewed_at+?", (delta,delta,delta))
+    db.execute("UPDATE refs SET display_name='فرد آزمایشی' WHERE reference_id='known'")
+    db.execute("INSERT OR REPLACE INTO reference_features VALUES('known','m','p','q','[10,20,40,50]','crop-10.png')")
+    db.execute("""INSERT INTO feed.observations(detection_id,occurrence_id,frame_index,event_json,crop_path,topic,partition_id,kafka_offset,latest_offset)
+                  SELECT detection_id,occurrence_id,frame_index,'{}','crop-' || json_extract(bbox,'$[0]') || '.png','fixture',0,0,0 FROM indexed""")
+    db.commit()
+    serve(create_app(), host="0.0.0.0", port=8092)
+
 
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
@@ -192,3 +234,5 @@ with tempfile.TemporaryDirectory() as tmp:
         print(
             "PASS: reviewed people, distinct appearances, exact evidence, crossing-camera playback, ties, retries, frozen gallery and expiry"
         )
+        if args.serve:
+            serve_fixture(db, root)

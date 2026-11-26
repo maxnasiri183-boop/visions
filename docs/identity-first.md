@@ -51,3 +51,23 @@ docker run --rm --network none -e PYTHONPATH=/feed:/srv \
   -v "$PWD/feed:/feed:ro" -v "$PWD/tools/check_identity_first.py:/check.py:ro" \
   visions-operator:identity-pilot python /check.py
 ```
+
+## Isolated browser regression
+
+The API fixture can also serve a compiled operator bundle with a private temporary
+database and a playable 20-frame, two-face test clip. It generates both faces
+locally. The labeled decisions exercise the evidence UI independently of inference.
+From the repository root, build the operator assets with `npm --prefix operator run build`.
+Run the fixture in an existing operator image on a free loopback port:
+
+```sh
+docker run --rm -p 127.0.0.1:18095:8092 \
+  -e PYTHONPATH=/srv/operator:/feed:/srv \
+  -v "$PWD/feed/db.py:/feed/db.py:ro" -v "$PWD/identity:/srv/identity:ro" \
+  -v "$PWD/operator:/srv/operator:ro" -v "$PWD/tools/check_identity_first.py:/check.py:ro" \
+  visions-operator:identity-pilot python /check.py --serve
+```
+
+With Python Playwright and its Chromium installed, run
+`python tools/check_identified_browser.py --url http://127.0.0.1:18095`.
+Pass `--screens DIRECTORY` to capture the desktop and phone evidence views.
