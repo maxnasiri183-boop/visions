@@ -49,8 +49,7 @@ def number(key, default):
     return n
 
 
-def filters():
-    now = time.time()
+def filters(now):
     hours = number("hours", 24)
     if not 0 < hours <= 24 * 365:
         abort(400)
@@ -63,49 +62,62 @@ def filters():
 FILTER = "reviewed_at IS NOT NULL AND last>=? AND first<? AND (?='' OR source=?)"
 
 
+def page_bounds():
+    try:
+        offset = int(request.args.get("offset", 0))
+        limit = int(request.args.get("limit", 50))
+    except ValueError:
+        abort(400)
+    if not 0 <= offset <= 2**63 - 1 or not 1 <= limit <= 50:
+        abort(400)
+    return offset, limit
+
+
 @bp.get("/people")
 def people():
+    snapshot = number("snapshot", time.time())
+    offset, limit = page_bounds()
+    term = request.args.get("term", "").strip().lower()
     with reader() as db:
-        args = filters()
-        offset = request.args.get("offset", 0, type=int)
-        if offset < 0:
-            abort(400)
         rows = db.execute(
             f"""WITH ranked AS (
             SELECT s.*,r.display_name,count(*) OVER(PARTITION BY person) AS appearances,
             row_number() OVER(PARTITION BY person ORDER BY last DESC,id) AS pos
-            FROM sightings s JOIN refs r USING(reference_id) WHERE {FILTER})
+            FROM sightings s JOIN refs r USING(reference_id) WHERE {FILTER} AND reviewed_at<=?)
             SELECT person,display_name,reference_id,last,source,appearances FROM ranked
-            WHERE pos=1 ORDER BY last DESC,person LIMIT 51 OFFSET ?""",
-            (*args, offset),
+            WHERE pos=1 AND (instr(lower(person),?) OR instr(lower(display_name),?))
+            ORDER BY last DESC,person LIMIT ? OFFSET ?""",
+            (*filters(snapshot), snapshot, term, term, limit + 1, offset),
         ).fetchall()
         cameras = [
             r[0]
             for r in db.execute(
-                "SELECT DISTINCT source FROM sightings WHERE reviewed_at IS NOT NULL ORDER BY source"
+                "SELECT DISTINCT source FROM sightings WHERE reviewed_at<=? ORDER BY source",
+                (snapshot,),
             )
         ]
         return jsonify(
-            items=[dict(r) for r in rows[:50]],
-            next_offset=offset + 50 if len(rows) > 50 else None,
+            items=[dict(r) for r in rows[:limit]],
+            next_offset=offset + limit if len(rows) > limit else None,
             cameras=cameras,
+            snapshot=snapshot,
         )
 
 
 @bp.get("/appearances")
 def appearances():
+    snapshot = number("snapshot", time.time())
+    offset, limit = page_bounds()
     with reader() as db:
-        offset = request.args.get("offset", 0, type=int)
-        if offset < 0:
-            abort(400)
         rows = db.execute(
             f"""SELECT id,source,first,last FROM sightings WHERE {FILTER}
-            AND person=? ORDER BY last DESC,id LIMIT 51 OFFSET ?""",
-            (*filters(), request.args.get("person"), offset),
+            AND reviewed_at<=? AND person=? ORDER BY last DESC,id LIMIT ? OFFSET ?""",
+            (*filters(snapshot), snapshot, request.args.get("person"), limit + 1, offset),
         ).fetchall()
         return jsonify(
-            items=[dict(r) for r in rows[:50]],
-            next_offset=offset + 50 if len(rows) > 50 else None,
+            items=[dict(r) for r in rows[:limit]],
+            next_offset=offset + limit if len(rows) > limit else None,
+            snapshot=snapshot,
         )
 
 

@@ -207,6 +207,46 @@ with tempfile.TemporaryDirectory() as tmp:
             endpoint + "/appearances" + params + "&person=known&camera=A"
         ).json["items"]
         assert len(visits) == 2
+        page_url = (
+            endpoint
+            + "/appearances"
+            + params
+            + "&person=known&camera=A&snapshot=140&limit=1"
+        )
+        first = client.get(page_url).json
+        assert first["items"] == visits[:1] and first["next_offset"] == 1
+        assert client.get(page_url + "&offset=1").json["items"] == visits[1:]
+        # A newly reviewed older visit can change the second page of a live query.
+        older = visits[1]["id"]
+        db.execute("UPDATE sightings SET reviewed_at=NULL WHERE id=?", (older,))
+        db.commit()
+        assert client.get(page_url + "&offset=1").json["items"] == []
+        db.execute("UPDATE sightings SET reviewed_at=141 WHERE id=?", (older,))
+        db.commit()
+        assert client.get(page_url + "&offset=1").json["items"] == []
+        assert (
+            client.get(
+                page_url.replace("snapshot=140", "snapshot=142") + "&offset=1"
+            ).json["items"]
+            == visits[1:]
+        )
+        assert (
+            client.get(endpoint + "/people" + params + "&term=absent").json["items"]
+            == []
+        )
+        assert (
+            client.get(endpoint + "/people" + params + "&term=KNOWN").json["items"]
+            == people
+        )
+        assert (
+            client.get(endpoint + "/people" + params + "&snapshot=129").json["items"]
+            == []
+        )
+        for invalid in ("0", "51", "abc"):
+            assert (
+                client.get(endpoint + "/appearances?limit=" + invalid).status_code
+                == 400
+            )
         path = endpoint + "/appearances/" + visits[-1]["id"]
         detail = client.get(path).json
         assert (
