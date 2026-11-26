@@ -1,11 +1,21 @@
-import { observePlayback, PlayButton } from "./playback";
+import {
+  Camera,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  Layers,
+  Search,
+  UsersRound,
+  X,
+} from "lucide-react";
+import { routeUrl } from "./navigation";
+import { AppearanceEvidence } from "./AppearanceEvidence";
 import { useEffect, useRef, useState } from "react";
 import { date, fa, Link, Route } from "./types";
 import { useData } from "./hooks";
 
 const root = "/api/operator/identified";
-const portrait = (ref: string) =>
-  "/api/identity/references/" + encodeURIComponent(ref) + "/face";
 type Person = {
   person: string;
   display_name: string;
@@ -15,279 +25,206 @@ type Person = {
   reference_id: string;
 };
 type Visit = { id: string; source: string; first: number; last: number };
-type Box = { bbox: string; width: number; height: number };
-type Evidence = Box & { at: number; detection_id: string };
-type Detail = {
-  source: string;
-  person: string;
-  version: number;
-  reference_id: string;
-  score: number;
-  evidence: Evidence | null;
-};
-type Span = {
-  occurrence_id: string;
-  media_url: string;
-  media_range_s: [number, number];
-  boxes: (Box & { media_pts_s: number })[];
-};
-type Manifest = { availability: string; spans: Span[] };
+type Page<T> = { items: T[]; next_offset: number | null; snapshot: number };
 
-function Outline({ box }: { box: Box }) {
-  const [x, y, w, h] = JSON.parse(box.bbox) as number[];
-  return (
-    <svg
-      aria-label="چهره انتخاب‌شده"
-      className="identity-outline"
-      viewBox={`0 0 ${box.width} ${box.height}`}
-    >
-      <rect
-        x={x}
-        y={y}
-        width={w}
-        height={h}
-        fill="none"
-        stroke="var(--accent-hover)"
-        strokeWidth={3}
-        vectorEffect="non-scaling-stroke"
-      />
-    </svg>
-  );
-}
-
-function Clip({ span, next }: { span: Span; next: () => void }) {
-  const video = useRef<HTMLVideoElement>(null),
-    [time, setTime] = useState(-1);
-  const [playing, setPlaying] = useState(false);
-  const [error, setError] = useState(false);
-  const [start, end] = span.media_range_s;
-  const nextRef = useRef(next);
-  nextRef.current = next;
-  useEffect(() => {
-    const v = video.current!;
-    let finished = false;
-    function update(t: number) {
-      if (t >= end && !finished) {
-        finished = true;
-        v.pause();
-        setTime(-1);
-        nextRef.current();
-        return;
-      }
-      if (!v.seeking) setTime(t);
-    }
-    const unsubscribe = observePlayback(v, (t, presented) => {
-      if (presented || t >= end) update(t);
-    });
-    const limit = () => {
-      if (v.currentTime >= end) update(v.currentTime);
-    };
-    const ended = () => update(end);
-    v.addEventListener("timeupdate", limit);
-    v.addEventListener("ended", ended);
-    const replay = () => {
-      if (finished) {
-        finished = false;
-        v.currentTime = start;
-      }
-    };
-    v.addEventListener("play", replay);
-    return () => {
-      unsubscribe();
-      v.removeEventListener("timeupdate", limit);
-      v.removeEventListener("ended", ended);
-      v.removeEventListener("play", replay);
-    };
-  }, [start, end]);
-  const box = span.boxes.find(
-    (b) =>
-      video.current?.videoWidth === b.width &&
-      video.current?.videoHeight === b.height &&
-      Math.abs(b.media_pts_s - time) < 0.0001 &&
-      time >= start &&
-      time < end,
-  );
-  return (
-    <>
-      <div className="identity-frame">
-        <video
-          ref={video}
-          muted
-          playsInline
-          onLoadedMetadata={() => {
-            video.current!.currentTime = start;
-            void video.current!.play().catch(() => {});
-          }}
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onSeeking={() => setTime(-1)}
-          onError={() => setError(true)}
-          src={span.media_url}
-        />
-        {box && <Outline box={box} />}
-      </div>
-      {error && <p role="alert">ویدیو در دسترس نیست.</p>}
-      <PlayButton
-        playing={playing}
-        toggle={() => {
-          const v = video.current!;
-          if (v.paused) void v.play().catch(() => setError(true));
-          else v.pause();
-        }}
-      />
-      <input
-        dir="ltr"
-        type="range"
-        aria-label="زمان ویدیو"
-        min={start}
-        max={end}
-        step="0.01"
-        value={Math.max(start, Math.min(end, time))}
-        onChange={(e) => {
-          setTime(-1);
-          video.current!.currentTime = Number(e.target.value);
-        }}
-      />
-    </>
-  );
-}
-
-function EvidencePanel({ id, play }: { id: string; play: boolean }) {
-  const url = root + "/appearances/" + encodeURIComponent(id);
-  const detail = useData<Detail>(url),
-    manifest = useData<Manifest>(play ? url + "/playback" : null);
-  const [expanded, expand] = useState(false),
-    [part, setPart] = useState(0);
-  const d = detail.value,
-    e = d?.evidence,
-    span = manifest.value?.spans[part];
-  if (!d) return <p role="status">{detail.error || "در حال دریافت شواهد…"}</p>;
-  return (
-    <section className="card identity-evidence">
-      <h2>شواهد شناسایی · {d.person}</h2>
-      <div className="identity-pair">
-        <figure>
-          <img src={portrait(d.reference_id)} alt="چهره مرجع ثبت‌شده" />
-          <figcaption>چهره مرجع · نسخه {fa(d.version)}</figcaption>
-        </figure>
-        {e && (
-          <figure>
-            <img
-              src={"/api/operator/crops/" + e.detection_id}
-              alt="چهره دیده‌شده"
-            />
-            <figcaption>
-              {d.source} · {date(e.at)}
-            </figcaption>
-          </figure>
-        )}
-      </div>
-      <p>
-        امتیاز شباهت{" "}
-        <bdi>
-          {d.score.toLocaleString("fa-IR", { maximumFractionDigits: 3 })}
-        </bdi>{" "}
-        · دامنه از منفی یک تا یک
-      </p>
-      {e ? (
-        <button onClick={() => expand(!expanded)} aria-expanded={expanded}>
-          نمایش فریم کامل
-        </button>
-      ) : (
-        <p>شواهد تصویری منقضی شده است.</p>
-      )}
-      {expanded && e && (
-        <figure>
-          <div className="identity-frame">
-            <img
-              src={"/api/operator/original/" + e.detection_id + ".png"}
-              alt="فریم کامل دوربین"
-            />
-            <Outline box={e} />
-          </div>
-          <figcaption>
-            {d.source} · {date(e.at)}
-          </figcaption>
-        </figure>
-      )}
-      {play && manifest.error && (
-        <p role="alert">ویدیو در دسترس نیست یا منقضی شده است.</p>
-      )}
-      {manifest.value?.availability === "partial" && (
-        <p>بخشی از ویدیو در دسترس نیست.</p>
-      )}
-      {span && (
-        <Clip
-          key={span.occurrence_id}
-          span={span}
-          next={() => {
-            if (part + 1 < manifest.value!.spans.length) setPart(part + 1);
-          }}
-        />
-      )}
-    </section>
-  );
+function offsetParam(value?: string) {
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
 }
 
 export function Identified({ route, go }: { route: Route; go: Link }) {
-  const hours = Number(route.q) || 24,
-    camera = route.source || "";
-  const [now, setNow] = useState(() => Date.now() / 1000);
-
+  const hours = [1, 24, 168].includes(Number(route.q)) ? Number(route.q) : 24;
+  const camera = route.source || "";
+  const term = route.term || "";
+  const page = offsetParam(route.after),
+    visitPage = offsetParam(route.visits);
+  const fullHistory = route.visits !== undefined;
+  const [draft, setDraft] = useState(term);
+  const [playing, setPlaying] = useState("");
+  const inspectorTitle = useRef<HTMLHeadingElement>(null);
+  const list = useRef<HTMLElement>(null);
+  const returnTo = useRef<string | undefined>(history.state?.returnPerson);
+  const returnScroll = useRef<number>(history.state?.listScroll || 0);
   const filter = new URLSearchParams({ hours: String(hours), camera });
-  if (route.person) {
-    filter.set("to", String(now));
-    filter.set("from", String(now - hours * 3600));
-  }
-  const [page, setPage] = useState(0),
-    [visitPage, setVisitPage] = useState(0);
-  const people = useData<{
-    items: Person[];
-    cameras: string[];
-    next_offset: number | null;
-  }>(
-    root + "/people?" + filter + "&offset=" + page,
-    route.person || page ? 0 : 5000,
+  const until = route.until;
+  if (until) filter.set("snapshot", until);
+  const people = useData<Page<Person> & { cameras: string[] }>(
+    root +
+      "/people?" +
+      filter +
+      "&limit=25&offset=" +
+      page +
+      "&term=" +
+      encodeURIComponent(term),
+    until || route.person || page ? 0 : 5000,
   );
-  const visits = useData<{ items: Visit[]; next_offset: number | null }>(
-    route.person
+  const anchor = until ?? people.value?.snapshot?.toString();
+  const visitFilter = new URLSearchParams(filter);
+  if (anchor) visitFilter.set("snapshot", anchor);
+  const personQuery = "&person=" + encodeURIComponent(route.person || "");
+  const visits = useData<Page<Visit>>(
+    route.person && anchor
       ? root +
           "/appearances?" +
-          filter +
-          "&person=" +
-          encodeURIComponent(route.person) +
+          visitFilter +
+          personQuery +
+          "&limit=" +
+          (fullHistory ? 20 : 3) +
           "&offset=" +
           visitPage
       : null,
   );
-  const updates = useData<{ items: Visit[] }>(
-    route.person
+  const latest = useData<Page<Visit>>(
+    route.person && !fullHistory
       ? root +
-          "/appearances?hours=" +
+          "/appearances?limit=1&hours=" +
           hours +
           "&camera=" +
           encodeURIComponent(camera) +
-          "&person=" +
-          encodeURIComponent(route.person)
+          personQuery
       : null,
     5000,
   );
-  const id = route.appearance || visits.value?.items[0]?.id;
-  const [playing, setPlaying] = useState("");
-  function filters(q: string, source: string) {
-    setPage(0);
-    setVisitPage(0);
-    go({ view: "identified", q, source });
+  const selected = route.appearance || visits.value?.items[0]?.id;
+  const currentPerson = people.value?.items.find(
+    (p) => p.person === route.person,
+  );
+  const showNew =
+    latest.value?.items[0] &&
+    visits.value &&
+    latest.value.items[0].id !== visits.value.items[0]?.id;
+
+  useEffect(() => setDraft(term), [term]);
+  useEffect(() => {
+    function stop() {
+      setPlaying("");
+    }
+    window.addEventListener("popstate", stop);
+    return () => window.removeEventListener("popstate", stop);
+  }, []);
+  useEffect(() => {
+    if (!route.person) return;
+    inspectorTitle.current?.focus({ preventScroll: true });
+    const pane = inspectorTitle.current?.closest("aside");
+    if (pane) pane.scrollTop = 0;
+    if (window.matchMedia("(max-width: 1180px)").matches) window.scrollTo(0, 0);
+  }, [route.person]);
+  useEffect(() => {
+    if (route.person || !people.value || !returnTo.current) return;
+    const button = list.current?.querySelector<HTMLButtonElement>(
+      '[data-person="' + CSS.escape(returnTo.current) + '"]',
+    );
+    button?.focus({ preventScroll: true });
+    window.scrollTo(0, returnScroll.current);
+    returnTo.current = undefined;
+  }, [route.person, people.value]);
+
+  function filters(changes: Partial<Route>) {
+    setPlaying("");
+    go({
+      view: "identified",
+      q: String(hours),
+      source: camera || undefined,
+      term: term || undefined,
+      ...changes,
+    });
+  }
+  function open(p: Person) {
+    returnTo.current = p.person;
+    returnScroll.current = window.scrollY;
+    setPlaying("");
+    if (!route.person) {
+      history.replaceState(
+        {
+          ...history.state,
+          returnPerson: p.person,
+          listScroll: window.scrollY,
+        },
+        "",
+        routeUrl({ ...route, until: anchor }),
+      );
+    }
+    go({
+      ...route,
+      person: p.person,
+      appearance: undefined,
+      visits: undefined,
+      until: anchor,
+    });
+  }
+  function close() {
+    returnTo.current = route.person;
+    setPlaying("");
+    go({
+      ...route,
+      person: undefined,
+      appearance: undefined,
+      visits: undefined,
+      until: anchor,
+    });
+  }
+  function select(id: string, play: boolean) {
+    setPlaying(play ? id : "");
+    if (route.appearance !== id) go({ ...route, appearance: id, until: anchor });
+  }
+  function paginate(field: "after" | "visits", offset: number) {
+    setPlaying("");
+    go({
+      ...route,
+      [field]: String(offset),
+      until: anchor,
+    });
   }
   return (
     <>
-      <h1>افراد شناسایی‌شده</h1>
-      <div className="row">
+      <div className="page-head">
+        <h1>افراد شناسایی‌شده</h1>
+      </div>
+      <form
+        className="identity-filters"
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          filters({ term: draft.trim() || undefined });
+        }}
+      >
+        <div className="identity-search">
+          <Search aria-hidden="true" />
+          <input
+            type="search"
+            value={draft}
+            aria-label="نام یا شناسهٔ فرد"
+            placeholder="نام یا شناسهٔ فرد"
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          <button type="submit" aria-label="جست‌وجوی افراد">
+            جست‌وجو
+          </button>
+        </div>
         <label>
-          بازه زمانی{" "}
+          <Camera aria-hidden="true" />
+          <span className="sr">دوربین</span>
+          <select
+            value={camera}
+            onChange={(e) => filters({ source: e.target.value || undefined })}
+          >
+            <option value="">همهٔ دوربین‌ها</option>
+            {Array.from(
+              new Set([
+                ...(people.value?.cameras || []),
+                ...(camera ? [camera] : []),
+              ]),
+            ).map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <Clock3 aria-hidden="true" />
+          <span className="sr">بازه زمانی</span>
           <select
             value={hours}
-            onChange={(e) => filters(e.target.value, camera)}
+            onChange={(e) => filters({ q: e.target.value })}
           >
             {[1, 24, 168].map((h) => (
               <option key={h} value={h}>
@@ -296,107 +233,241 @@ export function Identified({ route, go }: { route: Route; go: Link }) {
             ))}
           </select>
         </label>
-        <label>
-          دوربین{" "}
-          <select
-            value={camera}
-            onChange={(e) => filters(String(hours), e.target.value)}
-          >
-            <option value="">همه</option>
-            {people.value?.cameras.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </label>
-      </div>
+        {until && !route.person && (
+          <button type="button" onClick={() => filters({})}>
+            به‌روزرسانی فهرست
+          </button>
+        )}
+      </form>
       <div
-        className={"identity-workspace " + (route.person ? "inspecting" : "")}
+        className={"identity-workspace" + (route.person ? " inspecting" : "")}
       >
-        <section className="card identity-list">
-          {people.error && <p role="alert">{people.error}</p>}
-          {people.value?.items.length === 0 && (
-            <p>در این بازه حضور تأییدشده‌ای ثبت نشده است.</p>
+        <section
+          className="identity-list"
+          ref={list}
+          aria-label="افراد شناسایی‌شده"
+        >
+          {people.error && (
+            <div role="alert">
+              {people.error}{" "}
+              {people.retryable && (
+                <button onClick={people.retry}>تلاش دوباره</button>
+              )}
+            </div>
+          )}
+          {!people.value && !people.error && (
+            <p role="status">در حال دریافت افراد…</p>
+          )}
+          {people.value?.items.length === 0 && !people.error && (
+            <div className="identity-empty">
+              <UsersRound aria-hidden="true" />
+              <h2>در این محدوده حضوری تأیید نشده است.</h2>
+              <p>
+                {term
+                  ? "نام یا شناسه را تغییر دهید."
+                  : "دوربین یا بازهٔ زمانی دیگری را بررسی کنید."}
+              </p>
+              {(term || camera || hours !== 168) && (
+                <button
+                  onClick={() =>
+                    filters({ source: undefined, term: undefined, q: "168" })
+                  }
+                >
+                  همهٔ دوربین‌ها · هفت روز گذشته
+                </button>
+              )}
+            </div>
+          )}
+          {!!people.value?.items.length && (
+            <div className="identity-columns" aria-hidden="true">
+              <span>فرد</span>
+              <span>تعداد حضورها</span>
+              <span>آخرین دوربین</span>
+              <span>آخرین حضور</span>
+            </div>
           )}
           {people.value?.items.map((p) => (
             <button
-              className="record-row"
+              className="record-row person-row"
               key={p.person}
-              onClick={() => {
-                setPlaying("");
-                setVisitPage(0);
-                setNow(Date.now() / 1000);
-                go({ ...route, person: p.person, appearance: undefined });
-              }}
+              data-person={p.person}
+              aria-pressed={route.person === p.person}
+              onClick={() => open(p)}
             >
-              <img
-                width="48"
-                height="48"
-                src={portrait(p.reference_id)}
-                alt=""
-              />
-              <strong>{p.display_name || p.person}</strong>
-              <span>
-                {p.source} · {date(p.last)}
+              <span className="person-name">
+                <img
+                  loading="lazy"
+                  alt="تصویر مرجع"
+                  src={
+                    "/api/identity/references/" +
+                    encodeURIComponent(p.reference_id) +
+                    "/face-thumbnail"
+                  }
+                />
+                <strong>
+                  <bdi>{p.display_name || p.person}</bdi>
+                </strong>
               </span>
-              <span>{fa(p.appearances)} حضور</span>
+              <span>
+                <Layers aria-hidden="true" />
+                {fa(p.appearances)} حضور
+              </span>
+              <span>
+                <Camera aria-hidden="true" />
+                <bdi>{p.source}</bdi>
+              </span>
+              <time dateTime={new Date(p.last * 1000).toISOString()}>
+                {date(p.last)}
+              </time>
             </button>
           ))}
-          {page > 0 && <button onClick={() => setPage(page - 50)}>قبلی</button>}
-          {people.value?.next_offset != null && (
-            <button onClick={() => setPage(page + 50)}>بعدی</button>
+          {(page > 0 || people.value?.next_offset != null) && (
+            <nav className="identity-pages" aria-label="صفحه‌های افراد">
+              {page > 0 && (
+                <button
+                  onClick={() => paginate("after", Math.max(0, page - 25))}
+                >
+                  <ChevronRight />
+                  قبلی
+                </button>
+              )}
+              {people.value?.next_offset != null && (
+                <button
+                  onClick={() => paginate("after", people.value!.next_offset!)}
+                >
+                  بعدی
+                  <ChevronLeft />
+                </button>
+              )}
+            </nav>
           )}
         </section>
         {route.person && (
-          <section>
-            <button
-              onClick={() =>
-                go({ ...route, person: undefined, appearance: undefined })
+          <aside
+            className="person-inspector"
+            aria-labelledby="inspector-person"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                close();
               }
-            >
-              بازگشت به افراد
-            </button>
-            {updates.value?.items[0]?.id &&
-              visits.value &&
-              updates.value.items[0]?.id !== visits.value.items[0]?.id && (
+            }}
+          >
+            <header>
+              <h2 id="inspector-person" tabIndex={-1} ref={inspectorTitle}>
+                <bdi>{currentPerson?.display_name || route.person}</bdi>
+              </h2>
+              <button
+                className="icon-only"
+                onClick={close}
+                aria-label="بازگشت به افراد"
+                title="بازگشت به افراد"
+              >
+                <X />
+              </button>
+            </header>
+            {currentPerson && (
+              <p className="reviewed-mark">
+                <Check />
+                حضور تأییدشده
+              </p>
+            )}
+            {selected && (
+              <AppearanceEvidence
+                key={selected}
+                id={selected}
+                person={route.person}
+                play={playing === selected}
+              />
+            )}
+            <section className="visit-history">
+              <h3>{fullHistory ? "تاریخچهٔ حضورها" : "حضورهای اخیر"}</h3>
+              {showNew && (
                 <button
-                  onClick={() => {
-                    setNow(Date.now() / 1000);
-                    go({ ...route, appearance: id });
-                  }}
+                  onClick={() =>
+                    go({
+                      ...route,
+                      until: String(latest.value!.snapshot),
+                      appearance: selected,
+                    })
+                  }
                 >
-                  به‌روزرسانی‌های جدید
+                  حضور تازه در دسترس است
                 </button>
               )}
-            {id && <EvidencePanel key={id} id={id} play={playing === id} />}
-            <h2>حضورها</h2>
-            {visits.error && <p>{visits.error}</p>}
-            {visits.value?.items.map((v) => (
-              <div className="record-row" key={v.id}>
-                <button
-                  onClick={() => {
-                    setPlaying("");
-                    go({ ...route, appearance: v.id });
-                  }}
-                >
-                  {v.source} · {date(v.first)} تا {date(v.last)}
+              {visits.error && (
+                <div role="alert">
+                  {visits.error}{" "}
+                  {visits.retryable && (
+                    <button onClick={visits.retry}>تلاش دوباره</button>
+                  )}
+                </div>
+              )}
+              {!visits.error && !people.error && !visits.value && (
+                <p role="status">در حال دریافت حضورها…</p>
+              )}
+              {visits.value?.items.length === 0 && (
+                <p>در این محدوده حضوری برای این فرد پیدا نشد.</p>
+              )}
+              {visits.value?.items.map((v) => (
+                <div className="visit-row" key={v.id}>
+                  <button
+                    className="visit-choice"
+                    aria-pressed={selected === v.id}
+                    onClick={() => select(v.id, false)}
+                  >
+                    <bdi>{v.source}</bdi>
+                    <small>
+                      {date(v.first)} تا {date(v.last)}
+                    </small>
+                  </button>
+                  <button
+                    className="visit-play"
+                    onClick={() => select(v.id, true)}
+                  >
+                    مشاهده ویدیو
+                  </button>
+                </div>
+              ))}
+              {selected &&
+                visits.value &&
+                !visits.value.items.some((v) => v.id === selected) && (
+                  <button onClick={() => select(selected, true)}>
+                    مشاهده ویدیوی حضور انتخاب‌شده
+                  </button>
+                )}
+              {!fullHistory && visits.value?.next_offset != null && (
+                <button onClick={() => paginate("visits", 0)}>
+                  همهٔ حضورها
                 </button>
-                <button
-                  onClick={() => {
-                    setPlaying(v.id);
-                    go({ ...route, appearance: v.id });
-                  }}
-                >
-                  مشاهده ویدیو
-                </button>
-              </div>
-            ))}
-            {visitPage > 0 && (
-              <button onClick={() => setVisitPage(visitPage - 50)}>قبلی</button>
-            )}
-            {visits.value?.next_offset != null && (
-              <button onClick={() => setVisitPage(visitPage + 50)}>بعدی</button>
-            )}
-          </section>
+              )}
+              {fullHistory && (
+                <nav className="identity-pages" aria-label="صفحه‌های حضورها">
+                  <button onClick={() => go({ ...route, visits: undefined })}>
+                    حضورهای اخیر
+                  </button>
+                  {visitPage > 0 && (
+                    <button
+                      onClick={() =>
+                        paginate("visits", Math.max(0, visitPage - 20))
+                      }
+                    >
+                      قبلی
+                    </button>
+                  )}
+                  {visits.value?.next_offset != null && (
+                    <button
+                      onClick={() =>
+                        paginate("visits", visits.value!.next_offset!)
+                      }
+                    >
+                      بعدی
+                    </button>
+                  )}
+                </nav>
+              )}
+            </section>
+          </aside>
         )}
       </div>
     </>

@@ -1,13 +1,9 @@
-import { Face, Frame, fa } from "./types";
+import { Face, Frame, fa, recognitionLabels } from "./types";
 
 function identityLabel(p: Face) {
-  switch (p.identity_state) {
-    case "matched": return "تطبیق · " + p.identity_name;
-    case "unknown": return "ناشناخته";
-    case "poor_quality": return "کیفیت پایین";
-    case "error": return "خطای شناسایی";
-    default: return "در حال بررسی";
-  }
+  const state = p.identity_state || "pending";
+  const label = recognitionLabels[state] || recognitionLabels.pending;
+  return state === "matched" && p.identity_name ? label + " · " + p.identity_name : label;
 }
 
 export function FaceOverlay({

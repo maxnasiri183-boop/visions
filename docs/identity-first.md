@@ -1,6 +1,6 @@
 # Identity-first pilot
 
-Enable `IDENTITY_FIRST_PILOT=1` for **both** services in the operator Compose project after building the UI and rebuilding its Python image. The default is off. On a VM using private image overrides, build the same image from this checkout for recognition and the UI. Open `/?view=identified`. Disabling the flag restores the previous navigation and stops the shadow worker.
+Enable `IDENTITY_FIRST_PILOT=1` for **both** services in the operator Compose project after building the UI and rebuilding its Python image. The default is off. On a VM using private image overrides, build the same image from this checkout for recognition and the UI. With the pilot enabled, the root page and the Visions brand open «افراد شناسایی‌شده». The direct link is `/?view=identified`. With the pilot disabled, the landing is live video and the shadow worker stops.
 
 The recognizer processes finalized recordings in the background. Run these commands inside the recognition container for a one-time backfill and English engineering review.
 
@@ -23,7 +23,7 @@ python -m identity.sightings --approve APPEARANCE --person PERSON_ID \
   --reviewer REVIEWER --representative DETECTION_ID
 ```
 
-The confirmed page reads reviewed sightings. Approval freezes the sighting. New camera observations can create another candidate. Each representative links back to the frozen gallery version, exact reference crop and original observation. An expired appearance retains its summary. Its evidence panel reports missing media. The player requests only the selected interval plus two seconds on each side and clears its measured box between detections. RTSP times use the recorder clock; replay times use the scheduled occurrence and its playback speed.
+The confirmed page reads reviewed sightings. It shows up to 25 people per page. Search by name or ID and filter by camera and time. Opening a row freezes the review cutoff, shows the saved comparison and up to three recent appearances. «همهٔ حضورها» opens longer history in pages of 20. «نمایش فریم کامل» retrieves the original and «مشاهده ویدیو» starts the selected recording. The camera directory at `/?view=cameras` also leads to individual unknown and machine-matched detections. Approval freezes the sighting. New camera observations can create another candidate. Each representative links back to the frozen gallery version, exact reference crop and original observation. An expired appearance retains its summary. Its evidence panel reports missing media. The player requests only the selected interval plus two seconds on each side and clears its measured box between detections. RTSP times use the recorder clock; replay times use the scheduled occurrence and its playback speed.
 
 ## Accuracy evaluation
 

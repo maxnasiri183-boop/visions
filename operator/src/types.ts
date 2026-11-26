@@ -1,4 +1,12 @@
-export type View = "detections" | "identified" | "live" | "recordings" | "search" | "gallery" | "health";
+export type View =
+  | "cameras"
+  | "detections"
+  | "identified"
+  | "live"
+  | "recordings"
+  | "search"
+  | "gallery"
+  | "health";
 export type Route = {
   view: View;
   source?: string;
@@ -11,6 +19,9 @@ export type Route = {
   status?: string;
   after?: string;
   version?: string;
+  term?: string;
+  until?: string;
+  visits?: string;
   originSource?: string;
   originOcc?: string;
   originFrame?: number;
@@ -56,6 +67,13 @@ export type Frame = {
   height: number;
   ingested_at: string;
   faces: Face[];
+};
+export const recognitionLabels: Record<string, string> = {
+  matched: "هویت پیشنهادی",
+  unknown: "ناشناخته",
+  pending: "در انتظار پردازش",
+  poor_quality: "کیفیت تصویر کافی نیست",
+  error: "خطا در شناسایی",
 };
 export type Decision = {
   state: string;
@@ -121,18 +139,30 @@ export const pts = (s: number) =>
   Math.floor(s % 60).toLocaleString("fa-IR", { minimumIntegerDigits: 2 }) +
   "٫" +
   fa(Math.floor(s * 10) % 10);
+export class ApiError extends Error {
+  constructor(readonly status: number) {
+    const messages: Record<number, string> = {
+      400: "درخواست نامعتبر است.",
+      403: "اجازهٔ دسترسی به این مورد را ندارید.",
+      404: "این مورد پیدا نشد.",
+      409: "وضعیت این مورد تغییر کرده است.",
+      410: "مدت نگهداری این مورد به پایان رسیده است.",
+      413: "حجم تصویر بیشتر از حد مجاز است.",
+      422: "این مورد قابل پردازش نیست.",
+      503: "سرویس آماده نیست. دوباره تلاش کنید.",
+    };
+    super(
+      messages[status] || "دریافت یا ثبت اطلاعات انجام نشد. دوباره تلاش کنید.",
+    );
+  }
+}
 export async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...init,
     headers: { "X-Visions-Action": "operator", ...init?.headers },
     cache: "no-store",
   });
-  if (!response.ok) {
-    if (response.status === 410)
-      throw Error("مدت نگهداری این مورد به پایان رسیده است.");
-    if (response.status === 413) throw Error("حجم تصویر بیشتر از حد مجاز است.");
-    throw Error("دریافت یا ثبت اطلاعات انجام نشد. دوباره تلاش کنید.");
-  }
+  if (!response.ok) throw new ApiError(response.status);
   return response.json();
 }
 export function post<T>(url: string, data: unknown, signal?: AbortSignal) {

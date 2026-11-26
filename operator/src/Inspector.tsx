@@ -14,7 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useData } from "./hooks";
-import { api, date, Decision, Face, fa, Frame, Link, Recording } from "./types";
+import { api, date, Decision, Face, fa, Frame, Link, Recording, recognitionLabels } from "./types";
 import { nameFa } from "./Gallery";
 
 export function Inspector({
@@ -93,11 +93,7 @@ export function Inspector({
 
 const pending = (value?: Decision) => value?.state === "pending";
 const titles: Record<string, string> = {
-  pending: "در حال بررسی",
-  matched: "هویت پیشنهادی",
-  unknown: "ناشناخته",
-  poor_quality: "کیفیت تصویر کافی نیست",
-  error: "خطا در شناسایی",
+  ...recognitionLabels,
   empty: "نتیجه‌ای یافت نشد",
 };
 export function Evidence({

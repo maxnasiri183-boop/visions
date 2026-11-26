@@ -1,14 +1,7 @@
 import { recordingMoment, routeUrl } from "./navigation";
 import { useData } from "./hooks";
-import { date, fa, Link, Route } from "./types";
+import { date, fa, Link, Route, recognitionLabels } from "./types";
 
-const verdicts: Record<string, string> = {
-  matched: "تطبیق با مرجع",
-  unknown: "ناشناخته",
-  pending: "در انتظار بررسی",
-  poor_quality: "کیفیت پایین",
-  error: "خطای پردازش",
-};
 type Hit = {
   detection_id: string;
   occurrence_id: string;
@@ -57,7 +50,7 @@ export function Detections({ route, go }: { route: Route; go: Link }) {
             }
           >
             <option value="">همه</option>
-            {Object.entries(verdicts).map(([k, v]) => (
+            {Object.entries(recognitionLabels).map(([k, v]) => (
               <option value={k} key={k}>
                 {v}
               </option>
@@ -82,7 +75,7 @@ export function Detections({ route, go }: { route: Route; go: Link }) {
               alt="چهره دیده‌شده"
             />
             <strong>
-              {verdicts[h.state] || h.state}
+              {recognitionLabels[h.state] || h.state}
               {h.name && " · " + h.name}
             </strong>
             <span>

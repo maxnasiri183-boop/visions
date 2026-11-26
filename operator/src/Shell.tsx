@@ -2,14 +2,13 @@ import { recordingMoment } from "./navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   Activity,
-  Aperture,
+  Sprout,
+  Menu,
   Bell,
   Camera,
-  Clapperboard,
   ExternalLink,
   Image,
   KeyRound,
-  Radio,
   Search,
   ShieldCheck,
   UserRound,
@@ -21,6 +20,7 @@ import { useData } from "./hooks";
 import { nameFa } from "./Gallery";
 
 export const labels: Record<View, string> = {
+  cameras: "دوربین‌ها",
   detections: "چهره‌های دیده‌شده",
   identified: "افراد شناسایی‌شده",
   recordings: "بازبینی ویدئو",
@@ -29,11 +29,12 @@ export const labels: Record<View, string> = {
   gallery: "گالری مرجع",
   health: "وضعیت سامانه",
 };
+export const homeView = (): View =>
+  document.documentElement.dataset.identityPilot ? "identified" : "live";
+
 const nav = [
-  { view: "detections", icon: Camera },
   { view: "identified", icon: UserRound },
-  { view: "recordings", icon: Clapperboard },
-  { view: "live", icon: Radio },
+  { view: "cameras", icon: Camera },
   { view: "search", icon: Image },
   { view: "gallery", icon: UsersRound },
 ] as const;
@@ -48,68 +49,124 @@ type Panel = "search" | "notifications" | "access";
 export function ShellHeader({ route, go }: { route: Route; go: Link }) {
   const [panel, setPanel] = useState<Panel | null>(null),
     dialog = useRef<HTMLDialogElement>(null);
-  const close = () => setPanel(null);
+  const [menu, setMenu] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const active = ["live", "recordings", "detections"].includes(route.view)
+    ? "cameras"
+    : route.view;
+  function openPanel(next: Panel) {
+    opener.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setMenu(false);
+    setPanel(next);
+  }
+  const close = () => {
+    setPanel(null);
+    requestAnimationFrame(
+      () =>
+        opener.current?.isConnected &&
+        opener.current.focus({ preventScroll: true }),
+    );
+  };
   function navigate(r: Route) {
-    close();
+    setPanel(null);
+    setMenu(false);
     go(r);
   }
   useEffect(() => {
     const el = dialog.current;
     if (!panel || !el) return;
     el.showModal();
+    if (panel === "search") el.querySelector("input")?.focus();
     return () => el.close();
   }, [panel]);
   useEffect(() => {
     const shortcut = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setPanel((p) => (p === "search" ? null : "search"));
+        if (panel === "search") close();
+        else openPanel("search");
       }
     };
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
-  }, []);
+  }, [panel]);
   return (
     <>
-      <header className="top">
+      <header
+        className="operator-rail"
+        onKeyDown={(e) => {
+          if (menu && e.key === "Escape") {
+            setMenu(false);
+            menuButton.current?.focus();
+          }
+        }}
+      >
         <a
           className="brand"
-          href="?view=recordings"
+          href={"?view=" + homeView()}
           aria-label="Visions"
           onClick={(e) => {
             if (!e.metaKey && !e.ctrlKey) {
               e.preventDefault();
-              navigate({ view: "recordings" });
+              navigate({ view: homeView() });
             }
           }}
         >
-          <Aperture />
+          <Sprout aria-hidden="true" />
           Visions
         </a>
-        <nav aria-label="ناوبری اصلی">
-          {nav.filter(n=>n.view!=="identified" || document.documentElement.dataset.identityPilot).map(({ view, icon: Icon }) => (
-            <a
-              key={view}
-              aria-current={route.view === view ? "page" : undefined}
-              href={"?view=" + view}
-              onClick={(e) => {
-                if (!e.metaKey && !e.ctrlKey) {
-                  e.preventDefault();
-                  navigate({ view });
-                }
-              }}
-            >
-              <Icon />
-              {labels[view]}
-            </a>
-          ))}
+        <button
+          className="menu-toggle icon-only"
+          ref={menuButton}
+          aria-label="فهرست اصلی"
+          aria-expanded={menu}
+          aria-controls="operator-nav"
+          onClick={() => setMenu(!menu)}
+        >
+          <Menu />
+        </button>
+        <nav
+          id="operator-nav"
+          className={menu ? "menu-open" : ""}
+          aria-label="ناوبری اصلی"
+        >
+          {nav
+            .filter(
+              (n) =>
+                n.view !== "identified" ||
+                document.documentElement.dataset.identityPilot,
+            )
+            .map(({ view, icon: Icon }) => (
+              <a
+                key={view}
+                aria-current={active === view ? "page" : undefined}
+                href={"?view=" + view}
+                onClick={(e) => {
+                  if (!e.metaKey && !e.ctrlKey) {
+                    e.preventDefault();
+                    navigate({ view });
+                  }
+                }}
+              >
+                <Icon />
+                {view === "identified"
+                  ? "افراد"
+                  : view === "search"
+                    ? "جست‌وجو"
+                    : labels[view]}
+              </a>
+            ))}
         </nav>
         <div className="utilities">
           <button
             className="icon-only"
             title="جست‌وجو (Ctrl+K)"
             aria-label="جست‌وجوی سراسری"
-            onClick={() => setPanel("search")}
+            onClick={() => openPanel("search")}
           >
             <Search />
           </button>
@@ -117,7 +174,7 @@ export function ShellHeader({ route, go }: { route: Route; go: Link }) {
             className="icon-only"
             title="رویدادهای سامانه"
             aria-label="اعلان‌ها"
-            onClick={() => setPanel("notifications")}
+            onClick={() => openPanel("notifications")}
           >
             <Bell />
           </button>
@@ -125,7 +182,7 @@ export function ShellHeader({ route, go }: { route: Route; go: Link }) {
             className="avatar icon-only"
             title="دسترسی و ابزارها"
             aria-label="نشست و دسترسی"
-            onClick={() => setPanel("access")}
+            onClick={() => openPanel("access")}
           >
             <UserRound />
           </button>
@@ -304,7 +361,9 @@ function GlobalSearch({ go }: { go: Link }) {
             key={r.person_id}
             onClick={() => go({ view: "gallery", person: r.person_id })}
           >
-            {r.thumbnail_url && <img src={r.thumbnail_url} loading="lazy" alt="" />}
+            {r.thumbnail_url && (
+              <img src={r.thumbnail_url} loading="lazy" alt="" />
+            )}
             {nameFa(r.display_name)}
           </button>
         ))}

@@ -1,4 +1,5 @@
 import { routeUrl } from "./navigation";
+import { Cameras } from "./Cameras";
 import { Detections } from "./Detections";
 import { Identified } from "./Identified";
 import { GalleryPage } from "./Gallery";
@@ -9,16 +10,20 @@ import { Route, View } from "./types";
 import { VideoPage } from "./Video";
 import { Search } from "./Search";
 import "./style.css";
-import { labels, ShellHeader } from "./Shell";
+import { homeView, labels, ShellHeader } from "./Shell";
 function read(): Route {
   const q = new URLSearchParams(location.search),
     view = q.get("view") as View;
   return {
     view: document.documentElement.dataset.galleryFixture
       ? "gallery"
-      : Object.hasOwn(labels, view) && (view!=="identified" || document.documentElement.dataset.identityPilot)
+      : Object.hasOwn(labels, view) &&
+          (view !== "identified" ||
+            document.documentElement.dataset.identityPilot)
         ? view
-        : "live",
+        : q.has("occ") || q.has("frame") || q.has("face") || q.has("source")
+          ? "live"
+          : homeView(),
     source: q.get("source") || undefined,
     occ: q.get("occ") || undefined,
     frame: q.has("frame") ? Number(q.get("frame")) : undefined,
@@ -29,6 +34,9 @@ function read(): Route {
     appearance: q.get("appearance") || undefined,
     person: q.get("person") || undefined,
     version: q.get("version") || undefined,
+    term: q.get("term") || undefined,
+    until: q.get("until") || undefined,
+    visits: q.get("visits") || undefined,
     originSource: q.get("originSource") || undefined,
     originOcc: q.get("originOcc") || undefined,
     originFrame: q.has("originFrame")
@@ -57,7 +65,13 @@ function App() {
     document.title = labels[route.view] + " | Visions";
   }, [route.view]);
   return (
-    <>
+    <div
+      className={
+        document.documentElement.dataset.galleryFixture
+          ? "fixture-shell"
+          : "app-shell"
+      }
+    >
       {document.documentElement.dataset.galleryFixture ? (
         <header className="top">
           <strong dir="ltr">Visions</strong>
@@ -67,7 +81,13 @@ function App() {
         <ShellHeader route={route} go={go} />
       )}
       <main>
-        {route.view === "detections" ? <Detections route={route} go={go}/> : route.view === "identified" ? <Identified route={route} go={go}/> : route.view === "gallery" ? (
+        {route.view === "cameras" ? (
+          <Cameras route={route} go={go} />
+        ) : route.view === "detections" ? (
+          <Detections route={route} go={go} />
+        ) : route.view === "identified" ? (
+          <Identified route={route} go={go} />
+        ) : route.view === "gallery" ? (
           <GalleryPage route={route} go={go} />
         ) : route.view === "health" ? (
           <Health go={go} />
@@ -77,7 +97,7 @@ function App() {
           <VideoPage route={route} go={go} />
         )}
       </main>
-    </>
+    </div>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);
