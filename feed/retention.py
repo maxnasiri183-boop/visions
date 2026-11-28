@@ -42,6 +42,11 @@ def recording_bytes():
     return total
 
 
+def usage():
+    """Free bytes on the operator volume and retained recording bytes, measured once."""
+    return shutil.disk_usage(DATA).free, recording_bytes()
+
+
 def pressure(db, free=None, used=None):
     low = int(os.getenv("FEED_MIN_FREE_BYTES", str(24 * 1024**3)))
     high = int(os.getenv("FEED_RECOVER_FREE_BYTES", str(30 * 1024**3)))

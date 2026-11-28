@@ -69,16 +69,12 @@ def check(root):
     class EndPass(BaseException):
         pass
 
-    # One low-space pass; recover as soon as the first eligible segment is removed.
-    def current_pressure(conn):
-        return retention.pressure(
-            conn, 22 if (root / rows[1]["input_path"]).exists() else 31
-        )
-
+    # One low-space pass; the bytes of the first eligible segment restore free space,
+    # so the pass stops there.
     with (
         patch.object(backend, "store", return_value=s3),
         patch.object(backend, "sql", return_value=MagicMock()),
-        patch.object(backend, "pressure", side_effect=current_pressure),
+        patch.object(backend, "usage", return_value=(22, 0)),
         patch.object(backend.time, "sleep", side_effect=EndPass),
     ):
         try:
@@ -116,8 +112,8 @@ def check(root):
         patch.object(backend, "sql", return_value=MagicMock()),
         patch.object(
             backend,
-            "pressure",
-            side_effect=lambda conn: retention.pressure(conn, plenty),
+            "usage",
+            side_effect=lambda: (plenty, retention.recording_bytes()),
         ),
         patch.object(backend.time, "sleep", side_effect=EndPass),
     ):
@@ -136,9 +132,51 @@ def check(root):
         db.execute("SELECT state FROM occurrences WHERE sequence=2").fetchone()[0]
         == "expired"
     )
+
+    # Three cameras outpace one-at-a-time expiry, so a pass expires a batch with one
+    # SQL delete and stops at the recovery mark.
+    for i in range(4, 10):
+        segment = folder / f"{i:09d}.mp4"
+        segment.write_bytes(sample.read_bytes())
+        rtsp.register(db, "cam", folder.name, segment)
+    rows = db.execute("SELECT * FROM occurrences ORDER BY sequence").fetchall()
+    before = [r["state"] for r in rows]
+    os.environ.update(
+        FEED_MAX_RECORDING_BYTES=str(4 * segment_bytes + 1),
+        FEED_RECOVER_RECORDING_BYTES=str(4 * segment_bytes),
+    )
+    remote = MagicMock()
+    with (
+        patch.object(backend, "store", return_value=s3),
+        patch.object(backend, "sql", return_value=remote),
+        patch.object(
+            backend,
+            "usage",
+            side_effect=lambda: (plenty, retention.recording_bytes()),
+        ),
+        patch.object(backend.time, "sleep", side_effect=EndPass),
+    ):
+        try:
+            backend.expire()
+        except EndPass:
+            pass
+    after = [
+        r[0] for r in db.execute("SELECT state FROM occurrences ORDER BY sequence")
+    ]
+    newly = [i for i, (a, b) in enumerate(zip(before, after)) if a != b]
+    assert all(after[i] == "expired" for i in newly), after
+    assert retention.recording_bytes() == 4 * segment_bytes, after
+    assert len(newly) == 4 and newly == sorted(newly) and 0 not in newly, after
+    assert after[-1] == "queued" and (root / rows[0]["input_path"]).exists()
+    deletes = [
+        call.args
+        for call in remote.__enter__.return_value.cursor.return_value.__enter__.return_value.execute.call_args_list
+        if "DELETE" in call.args[0]
+    ]
+    assert len(deletes) == 1 and len(deletes[0][1]) == 4, deletes
     print(
         "PASS: recorded all frames, skipped old inference, protected pins and queued work, "
-        "stopped at high watermark, enforced the recording cap"
+        "stopped at high watermark, enforced the recording cap, expired a batch with one SQL delete"
     )
 
 

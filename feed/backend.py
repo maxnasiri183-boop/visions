@@ -12,7 +12,7 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 from kafka.admin import KafkaAdminClient, NewTopic
 from kafka.errors import TopicAlreadyExistsError
-from retention import pressure
+from retention import pressure, usage
 from db import DATA, connect, local, state
 
 BUCKET = "visions-operator"
@@ -253,9 +253,52 @@ def protect_pins(db, s3, pins):
         db.execute("DELETE FROM protected_pins WHERE occurrence_id=?", (oid,))
 
 
+def recording_files(row):
+    """The segment and preview of an RTSP occurrence, after validating their paths."""
+    if not (
+        row["session_id"].startswith("rtsp-")
+        and row["input_path"].startswith("recordings/")
+    ):
+        return []
+    segment = local(row["input_path"])
+    if segment.parent.name != row["session_id"] or segment.suffix != ".mp4":
+        raise ValueError("Unexpected RTSP recording path")
+    if row["media_path"] == row["input_path"]:
+        return [segment]
+    preview = local(row["media_path"])
+    if preview != segment.with_suffix(".play.mp4"):
+        raise ValueError("Unexpected RTSP preview path")
+    return [preview, segment]
+
+
+def file_bytes(paths):
+    total = 0
+    for path in paths:
+        try:
+            total += path.stat().st_size
+        except FileNotFoundError:
+            pass
+    return total
+
+
+def routine_load_progress():
+    with sql() as remote, remote.cursor() as c:
+        c.execute("USE visions_operator")
+        c.execute("SHOW ROUTINE LOAD FOR load_detections")
+        return json.loads(c.fetchone()["Progress"])
+
+
 def expire():
+    """Expire the oldest eligible occurrences in batches.
+
+    Each pass measures disk usage once and accounts for the bytes of every chosen
+    occurrence, so cleanup stops at the row where pressure recovers without
+    re-walking the recordings. SQLite's writer lock is shared with the recorder and
+    the detection workers, so a batch takes it twice: once to mark the batch
+    expiring and once to record its expiry. Rows left 'expiring' by an interrupted
+    pass are finished on the next pass even if pressure has recovered.
+    """
     db, s3 = connect(), store()
-    # Resume interrupted deletions even if free space has since recovered.
     while True:
         try:
             cutoff = time.time() - RETENTION
@@ -270,59 +313,70 @@ def expire():
             protect_pins(db, s3, pins)
             disk_mode = os.getenv("FEED_RETENTION_MODE") == "disk"
             if disk_mode:
-                cutoff = time.time() if pressure(db) else 0
+                free, used = usage()
+                cutoff = time.time() if pressure(db, free, used) else 0
             rows = db.execute(
-                "SELECT occurrence_id,run_id,input_path,media_path,session_id FROM occurrences WHERE "
+                "SELECT occurrence_id,run_id,input_path,media_path,session_id,state FROM occurrences WHERE "
                 "((state IN ('complete','recorded') AND finished_at<?) OR state='expiring') "
-                "AND occurrence_id NOT IN (SELECT value FROM json_each(?)) ORDER BY scheduled_at LIMIT 24",
-                (cutoff,json.dumps(pins)),
+                "AND occurrence_id NOT IN (SELECT value FROM json_each(?)) ORDER BY scheduled_at LIMIT 48",
+                (cutoff, json.dumps(pins)),
             ).fetchall()
             rows = [row for row in rows if row["occurrence_id"] not in pins]
+            chosen, progress = [], None
             for row in rows:
                 oid = row["occurrence_id"]
                 if not oid.startswith("occ-"):
                     raise ValueError("Refusing unowned retention key")
-                if disk_mode and not pressure(db) and not db.execute(
-                    "SELECT 1 FROM occurrences WHERE occurrence_id=? AND state='expiring'", (oid,)
-                ).fetchone():
+                if (
+                    disk_mode
+                    and row["state"] != "expiring"
+                    and not pressure(db, free, used)
+                ):
                     continue
                 offsets = db.execute(
                     "SELECT partition_id,max(latest_offset) FROM observations WHERE occurrence_id=? GROUP BY partition_id",
                     (oid,),
                 ).fetchall()
                 if offsets:
-                    with sql() as remote, remote.cursor() as c:
-                        c.execute("USE visions_operator")
-                        c.execute("SHOW ROUTINE LOAD FOR load_detections")
-                        job = c.fetchone()
-                        progress = json.loads(job["Progress"])
-                        if any(
-                            not str(progress.get(str(part), "")).isdigit()
-                            or int(progress[str(part)]) < offset
-                            for part, offset in offsets
-                        ):
-                            state(
-                                db,
-                                "retention",
-                                "awaiting_sql",
-                                "Routine Load has not crossed the occurrence replay offset",
-                            )
-                            continue
+                    progress = progress or routine_load_progress()
+                    if any(
+                        not str(progress.get(str(part), "")).isdigit()
+                        or int(progress[str(part)]) < offset
+                        for part, offset in offsets
+                    ):
+                        state(
+                            db,
+                            "retention",
+                            "awaiting_sql",
+                            "Routine Load has not crossed the occurrence replay offset",
+                        )
+                        continue
+                files = recording_files(row)
+                chosen.append((row, files))
+                if disk_mode:
+                    size = file_bytes(files)
+                    free, used = free + size, used - size
+            if chosen:
+                ids = [row["occurrence_id"] for row, _ in chosen]
+                marks = ",".join("?" * len(ids))
+                db.execute("BEGIN IMMEDIATE")
                 db.execute(
-                    "UPDATE occurrences SET state='expiring' WHERE occurrence_id=?",
-                    (oid,),
+                    f"UPDATE occurrences SET state='expiring' WHERE occurrence_id IN ({marks})",
+                    ids,
                 )
+                db.commit()
                 keys = [
                     {"Key": "crops/" + r[0] + ".png"}
                     for r in db.execute(
-                        "SELECT detection_id FROM observations WHERE occurrence_id=?",
-                        (oid,),
+                        f"SELECT detection_id FROM observations WHERE occurrence_id IN ({marks})",
+                        ids,
                     )
                 ]
-                for page in s3.get_paginator("list_objects_v2").paginate(
-                    Bucket=BUCKET, Prefix="frames/" + oid + "/"
-                ):
-                    keys.extend({"Key": x["Key"]} for x in page.get("Contents", []))
+                for oid in ids:
+                    for page in s3.get_paginator("list_objects_v2").paginate(
+                        Bucket=BUCKET, Prefix="frames/" + oid + "/"
+                    ):
+                        keys.extend({"Key": x["Key"]} for x in page.get("Contents", []))
                 for index in range(0, len(keys), 500):
                     result = s3.delete_objects(
                         Bucket=BUCKET,
@@ -332,49 +386,46 @@ def expire():
                         raise RuntimeError("Object expiry failed")
                 with sql() as remote, remote.cursor() as c:
                     c.execute(
-                        "DELETE FROM visions_operator.face_detections WHERE source_id=%s",
-                        (oid,),
+                        "DELETE FROM visions_operator.face_detections WHERE source_id IN ("
+                        + ",".join(["%s"] * len(ids))
+                        + ")",
+                        ids,
                     )
-                crops = local("crops/" + oid)
-                if crops.exists():
-                    shutil.rmtree(crops)
-                if row["session_id"].startswith("rtsp-") and row["input_path"].startswith("recordings/"):
-                    segment = local(row["input_path"])
-                    if segment.parent.name != row["session_id"] or segment.suffix != ".mp4":
-                        raise ValueError("Unexpected RTSP recording path")
-                    if row["media_path"] != row["input_path"]:
-                        preview = local(row["media_path"])
-                        if preview != segment.with_suffix(".play.mp4"):
-                            raise ValueError("Unexpected RTSP preview path")
-                        preview.unlink(missing_ok=True)
-                    segment.unlink(missing_ok=True)
-                    if segment.parent.exists() and not any(segment.parent.iterdir()):
-                        segment.parent.rmdir()
+                for row, files in chosen:
+                    crops = local("crops/" + row["occurrence_id"])
+                    if crops.exists():
+                        shutil.rmtree(crops)
+                    for path in files:
+                        path.unlink(missing_ok=True)
+                    if files and files[-1].parent.exists() and not any(files[-1].parent.iterdir()):
+                        files[-1].parent.rmdir()
+                now = time.time()
                 db.execute("BEGIN IMMEDIATE")
-                db.execute(
-                    """INSERT OR REPLACE INTO expiry_counts SELECT ?,count(*),
-                    coalesce(sum(sql_visible_at IS NULL),0),coalesce(sum(search_state IS NULL),0),
-                    coalesce(sum(search_state='error'),0) FROM observations WHERE occurrence_id=?""",
-                    (oid, oid),
-                )
-                db.execute("DELETE FROM observations WHERE occurrence_id=?", (oid,))
-                db.execute("DELETE FROM frames WHERE occurrence_id=?", (oid,))
-                db.execute("DELETE FROM receipts WHERE occurrence_id=?", (oid,))
-                db.execute("DELETE FROM replay_events WHERE occurrence_id=?", (oid,))
-                db.execute(
-                    "UPDATE occurrences SET state='expired',expired_at=?,input_path='',media_path='' "
-                    "WHERE occurrence_id=?",
-                    (time.time(), oid),
-                )
-                db.execute(
-                    "UPDATE run_totals SET expired=expired+1 WHERE run_id=?",
-                    (row["run_id"],),
-                )
+                for row, _ in chosen:
+                    oid = row["occurrence_id"]
+                    db.execute(
+                        """INSERT OR REPLACE INTO expiry_counts SELECT ?,count(*),
+                        coalesce(sum(sql_visible_at IS NULL),0),coalesce(sum(search_state IS NULL),0),
+                        coalesce(sum(search_state='error'),0) FROM observations WHERE occurrence_id=?""",
+                        (oid, oid),
+                    )
+                    db.execute("DELETE FROM observations WHERE occurrence_id=?", (oid,))
+                    db.execute("DELETE FROM frames WHERE occurrence_id=?", (oid,))
+                    db.execute("DELETE FROM receipts WHERE occurrence_id=?", (oid,))
+                    db.execute("DELETE FROM replay_events WHERE occurrence_id=?", (oid,))
+                    db.execute(
+                        "UPDATE occurrences SET state='expired',expired_at=?,input_path='',media_path='' "
+                        "WHERE occurrence_id=?",
+                        (now, oid),
+                    )
+                    db.execute(
+                        "UPDATE run_totals SET expired=expired+1 WHERE run_id=?",
+                        (row["run_id"],),
+                    )
                 db.commit()
-                state(db, "retention", "active", "disk pressure or recording cap" if disk_mode else str(RETENTION) + " s")
             prune_media(db)
             state(db, "retention", "active", "disk pressure or recording cap" if disk_mode else str(RETENTION) + " s")
-            time.sleep(1 if rows else 8)
+            time.sleep(0.2 if chosen else 1 if rows else 8)
         except Exception as error:
             db.rollback()
             state(db, "retention", "error", str(error)[:400])
