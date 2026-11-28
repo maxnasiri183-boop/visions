@@ -1421,7 +1421,7 @@
     {
       "type": "timeseries",
       "id": 8,
-      "title": "Available disk headroom",
+      "title": "Disk headroom and retained video",
       "datasource": {
         "type": "prometheus",
         "uid": "visions-metrics"
@@ -1437,6 +1437,24 @@
           "refId": "A",
           "expr": "visions_operator_disk_free_bytes",
           "legendFormat": "Free disk",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "visions-metrics"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "visions_operator_recording_bytes",
+          "legendFormat": "Retained video",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "visions-metrics"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "visions_operator_recording_limit_bytes",
+          "legendFormat": "Video cap",
           "datasource": {
             "type": "prometheus",
             "uid": "visions-metrics"

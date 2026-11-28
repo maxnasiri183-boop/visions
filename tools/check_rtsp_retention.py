@@ -96,8 +96,49 @@ def check(root):
         == "expired"
     )
     assert sample.is_file()
+
+    # The recording cap triggers cleanup with ample free space and recovers below its own mark.
+    segment_bytes = sample.stat().st_size
+    assert retention.recording_bytes() == 3 * segment_bytes
+    os.environ.update(
+        FEED_MAX_RECORDING_BYTES=str(2 * segment_bytes + 1),
+        FEED_RECOVER_RECORDING_BYTES=str(2 * segment_bytes),
+    )
+    db.execute("DELETE FROM retention_pressure")
+    plenty = 10**15
+    assert [
+        retention.pressure(db, plenty, v)
+        for v in (3 * segment_bytes, 2 * segment_bytes + 1, 2 * segment_bytes)
+    ] == [True, True, False]
+
+    with (
+        patch.object(backend, "store", return_value=s3),
+        patch.object(backend, "sql", return_value=MagicMock()),
+        patch.object(
+            backend,
+            "pressure",
+            side_effect=lambda conn: retention.pressure(conn, plenty),
+        ),
+        patch.object(backend.time, "sleep", side_effect=EndPass),
+    ):
+        try:
+            backend.expire()
+        except EndPass:
+            pass
+    assert [bool((root / r["input_path"]).exists()) for r in rows] == [
+        True,
+        False,
+        False,
+        True,
+    ]
+    assert retention.recording_bytes() == 2 * segment_bytes
+    assert (
+        db.execute("SELECT state FROM occurrences WHERE sequence=2").fetchone()[0]
+        == "expired"
+    )
     print(
-        "PASS: recorded all frames, skipped old inference, protected pins and queued work, stopped at high watermark"
+        "PASS: recorded all frames, skipped old inference, protected pins and queued work, "
+        "stopped at high watermark, enforced the recording cap"
     )
 
 

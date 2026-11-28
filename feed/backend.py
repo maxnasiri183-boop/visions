@@ -371,9 +371,9 @@ def expire():
                     (row["run_id"],),
                 )
                 db.commit()
-                state(db, "retention", "active", "disk pressure" if disk_mode else str(RETENTION) + " s")
+                state(db, "retention", "active", "disk pressure or recording cap" if disk_mode else str(RETENTION) + " s")
             prune_media(db)
-            state(db, "retention", "active", "disk pressure" if disk_mode else str(RETENTION) + " s")
+            state(db, "retention", "active", "disk pressure or recording cap" if disk_mode else str(RETENTION) + " s")
             time.sleep(1 if rows else 8)
         except Exception as error:
             db.rollback()

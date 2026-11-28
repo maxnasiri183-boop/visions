@@ -1,5 +1,10 @@
+# Retention for recorded camera video. Override any value in the private
+# RTSP environment file; a changed value needs a container recreate, not a rebuild.
 x-retention: &retention
   FEED_RETENTION_MODE: disk
+  # Recording cap: clean up above 12 GiB of segment/preview MP4s, stop at 11 GiB.
+  FEED_MAX_RECORDING_BYTES: ${FEED_MAX_RECORDING_BYTES:-12884901888}
+  FEED_RECOVER_RECORDING_BYTES: ${FEED_RECOVER_RECORDING_BYTES:-11811160064}
   FEED_RECOVER_FREE_BYTES: ${FEED_RECOVER_FREE_BYTES:-32212254720}
 services:
   operator-feeder:

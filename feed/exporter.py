@@ -12,6 +12,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from db import DATA, DB
+from retention import recording_bytes, recording_limits
 from throughput import monitor_publications
 
 WINDOW = 300
@@ -149,6 +150,8 @@ def snapshot():
             pressure = db.execute("SELECT active FROM retention_pressure WHERE id=1").fetchone()
             result["retention_cleanup_active"] = int(bool(pressure and pressure[0]))
             result["expired_recordings"] = db.execute("SELECT count(*) FROM occurrences WHERE state='expired'").fetchone()[0]
+            result["recording_bytes"] = recording_bytes()
+            result["recording_limit_bytes"] = recording_limits()[0]
         result["publication_offsets"] = {
             str(r[0]): r[1]
             for r in db.execute(
@@ -510,6 +513,8 @@ def scrape(report):
         "retention_seconds",
         "retention_cleanup_active",
         "expired_recordings",
+        "recording_bytes",
+        "recording_limit_bytes",
         "latest_searchable_at",
         "identity_available",
         "observed_at",
