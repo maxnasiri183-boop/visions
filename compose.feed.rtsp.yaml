@@ -5,7 +5,9 @@ x-retention: &retention
   # Recording cap: clean up above 12 GiB of segment/preview MP4s, stop at 11 GiB.
   FEED_MAX_RECORDING_BYTES: ${FEED_MAX_RECORDING_BYTES:-12884901888}
   FEED_RECOVER_RECORDING_BYTES: ${FEED_RECOVER_RECORDING_BYTES:-11811160064}
-  FEED_RECOVER_FREE_BYTES: ${FEED_RECOVER_FREE_BYTES:-32212254720}
+  # Emergency disk protection: clean up below 8 GiB free, stop at 10 GiB free.
+  FEED_MIN_FREE_BYTES: ${FEED_MIN_FREE_BYTES:-8589934592}
+  FEED_RECOVER_FREE_BYTES: ${FEED_RECOVER_FREE_BYTES:-10737418240}
 services:
   operator-feeder:
     command: ["rtsp.py"]
@@ -15,4 +17,6 @@ services:
   operator-worker:
     environment: *retention
   operator-exporter:
+    environment: *retention
+  operator-soak:
     environment: *retention
