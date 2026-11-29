@@ -2,9 +2,9 @@ global:
   scrape_interval: 5s
   scrape_timeout: 4500ms
 scrape_configs:
-  - job_name: visions
+  - job_name: host
     static_configs:
-      - targets: [review:8091]
+      - targets: [host-metrics:9105]
   - job_name: operator
     static_configs:
       - targets: [operator-exporter:9125]

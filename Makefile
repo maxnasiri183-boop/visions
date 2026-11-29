@@ -120,6 +120,14 @@ deploy-%:
 > $(call compose,$*) up -d --no-build --wait
 > python3 tools/check_units.py $*
 
+# Prometheus and the collectors read their configuration from bind mounts, which
+# Compose does not compare; reload them after the unit is up.
+deploy-monitoring:
+> $(call compose,monitoring) up -d --no-build --wait
+> docker kill -s HUP visions-prometheus-1 >/dev/null
+> docker restart visions-container-monitor-1 visions-host-metrics-1 >/dev/null
+> python3 tools/check_units.py monitoring
+
 check:
 > python3 tools/check_units.py
 > $(revisions) tools/check_deployed_revision.sh

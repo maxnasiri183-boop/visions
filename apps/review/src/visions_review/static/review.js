@@ -170,7 +170,7 @@ el("runs").onchange = (e) => changeRun(e.target.value);
 el("still").onload = render;
 el("still").onerror = () => message("Original frame unavailable.");
 el("crop").onerror = () =>
-  message("Stored crop unavailable. Check object storage in Operations.");
+  message("Stored crop unavailable. Check object storage health in Grafana.");
 el("video").onpause = render;
 el("video").onplay = render;
 function displayed(_, meta) {

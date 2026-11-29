@@ -652,11 +652,8 @@ async def photo_case(page, base, root, out, known):
     }
 
 
-async def engineering(page, ops_url, grafana_url, out):
-    for name, url, heading in (
-        ("operations", ops_url, "Pipeline operations"),
-        ("grafana", grafana_url, "Frames per second"),
-    ):
+async def engineering(page, grafana_url, out):
+    for name, url, heading in (("grafana", grafana_url, "Frames per second"),):
         response = await page.goto(url)
         assert response and response.ok, url
         await expect(page.get_by_text(heading, exact=True).first).to_be_visible(
@@ -721,7 +718,7 @@ async def run(args):
         await geometry_case(page, args.url, known, unknown, out, report)
         report["uploaded_probe"] = await photo_case(page, args.url, root, out, known)
         assert not errors, errors
-        await engineering(page, args.operations, args.grafana, out)
+        await engineering(page, args.grafana, out)
         await browser.close()
     report["status"] = "PASS"
     report["verified_utc"] = datetime.now(timezone.utc).isoformat()
@@ -733,7 +730,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--data", type=Path, default=Path("private/operator"))
     p.add_argument("--url", default="http://127.0.0.1:8092")
-    p.add_argument("--operations", default="http://127.0.0.1:8091/operations")
     p.add_argument(
         "--grafana",
         default="http://127.0.0.1:13000/d/visions-operator/operator-feed-and-search",

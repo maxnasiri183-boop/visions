@@ -369,10 +369,7 @@ def jobs():
 
 
 def main():
-    from .operations import operations
-
     initialize()
-    app.register_blueprint(operations)
     serve(app, host="0.0.0.0", port=8091, threads=8)
 
 

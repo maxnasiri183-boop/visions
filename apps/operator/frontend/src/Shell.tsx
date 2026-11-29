@@ -245,13 +245,6 @@ export function ShellHeader({ route, go }: { route: Route; go: Link }) {
               </button>
               <div className="engineering-links" lang="en" dir="ltr">
                 <a
-                  href="http://127.0.0.1:8091/operations"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Operations <ExternalLink />
-                </a>
-                <a
                   href="http://127.0.0.1:13000/d/visions-operator/operator-feed-and-search"
                   target="_blank"
                   rel="noreferrer"

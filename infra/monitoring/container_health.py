@@ -1,4 +1,4 @@
-"""Export this Compose project's service states into the shared telemetry directory."""
+"""Export the Visions Compose services' states into the shared telemetry directory."""
 from http.client import HTTPConnection
 import json
 import os
@@ -8,9 +8,9 @@ from tempfile import NamedTemporaryFile
 import time
 from urllib.parse import urlencode
 
-SERVICES = {"kafka", "s3", "starrocks", "review", "prometheus", "grafana", "gpu-monitor", "container-monitor"}
+PROJECTS = set(os.environ.get("PROJECTS", os.environ.get("PROJECT", "visions")).split(","))
 OUT = Path("/telemetry")
-labels = ["com.docker.compose.project=" + os.environ["PROJECT"], "com.docker.compose.oneoff=False"]
+labels = ["com.docker.compose.oneoff=False"]
 query = "/containers/json?" + urlencode({"all": "true", "filters": json.dumps({"label": labels})})
 
 
@@ -33,13 +33,14 @@ def capture():
         conn.close()
     result = {}
     for row in rows:
+        project = row["Labels"].get("com.docker.compose.project")
         service = row["Labels"].get("com.docker.compose.service")
-        if service in SERVICES:
+        if project in PROJECTS and service:
             health = (row.get("Health") or {}).get("Status")
             if not health:  # Earlier Engine releases include probe state only in Status.
                 health = next((s for s in ("unhealthy", "healthy", "starting")
                                if "(" + s + ")" in row["Status"]), "none")
-            result[service] = {"state": row["State"], "health": health}
+            result[project + "/" + service] = {"state": row["State"], "health": health}
     with NamedTemporaryFile(mode="w", dir=OUT, delete=False) as tmp:
         json.dump({"at": time.time(), "services": result}, tmp)
         os.fchmod(tmp.fileno(), 0o644)
