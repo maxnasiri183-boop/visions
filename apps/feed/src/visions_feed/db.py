@@ -38,6 +38,9 @@ def initialize():
           UNIQUE(run_id,source_id,sequence));
         CREATE INDEX IF NOT EXISTS occ_source ON occurrences(run_id,source_id,sequence DESC);
         CREATE INDEX IF NOT EXISTS occ_state ON occurrences(state,scheduled_at);
+        -- Registration demotes a camera's waiting work inside the write transaction;
+        -- without this it scanned every occurrence the camera ever had.
+        CREATE INDEX IF NOT EXISTS occ_waiting ON occurrences(run_id,source_id) WHERE state IN ('queued','retry');
         CREATE TABLE IF NOT EXISTS frames(
           occurrence_id TEXT NOT NULL REFERENCES occurrences(occurrence_id),frame_index INTEGER NOT NULL,
           pts INTEGER NOT NULL,time_base_num INTEGER NOT NULL,time_base_den INTEGER NOT NULL,

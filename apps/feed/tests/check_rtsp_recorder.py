@@ -27,6 +27,14 @@ def check(root):
         check=True,
     )
 
+    plan = " ".join(
+        r[3] for r in db.execute(
+            "EXPLAIN QUERY PLAN UPDATE occurrences SET state='recorded' WHERE run_id=? AND source_id=? AND state IN ('queued','retry')",
+            (rtsp.RUN, "cam"),
+        )
+    )
+    assert "occ_waiting" in plan, plan
+
     # A live segment is waiting for inference when an interrupted session is recovered.
     live = root / "recordings" / "cam" / "rtsp-live"
     live.mkdir(parents=True)
