@@ -1,0 +1,56 @@
+# Unit: engineering Review service and the on-demand GPU detector job used by
+# the acceptance tools (profile "gpu"). Shares project "visions" with backend.
+name: visions
+x-gpu: &gpu
+  runtime: nvidia
+x-gpu-env: &gpu-env
+  NVIDIA_VISIBLE_DEVICES: "0"
+  NVIDIA_DRIVER_CAPABILITIES: compute,utility
+  JAVA_TOOL_OPTIONS: "-Xmx512m -XX:ActiveProcessorCount=2"
+  ORT_PROVIDER: cuda
+x-logging: &bounded-logs
+  driver: json-file
+  options: {max-size: 10m, max-file: "3"}
+services:
+  review:
+    <<: *gpu
+    image: ${T4_REVIEW_IMAGE:?set in infra/t4/versions.env}
+    init: true
+    restart: unless-stopped
+    user: "${REVIEW_UID:-1000}:${REVIEW_GID:-1000}"
+    ports: ["127.0.0.1:8091:8091"]
+    volumes: [../../private:/app/private]
+    environment:
+      <<: *gpu-env
+      BROKER: kafka:9092
+      KAFKA_BROKERS: kafka:9092
+      DB_HOST: starrocks
+      DB_PORT: 9030
+      S3_ENDPOINT: http://s3:9000
+      AWS_ACCESS_KEY_ID: visions-local
+      AWS_SECRET_ACCESS_KEY: ${S3_PASSWORD:?set S3_PASSWORD in private/t4.env}
+      S3_PASSWORD: ${S3_PASSWORD}
+      MODEL_PATH: /app/private/yunet.onnx
+      NO_PROXY: kafka,s3,starrocks,localhost,127.0.0.1
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8091/health',timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+    logging: *bounded-logs
+  detector-gpu:
+    <<: *gpu
+    image: ${T4_DETECTOR_IMAGE:?set in infra/t4/versions.env}
+    profiles: [gpu]
+    logging: *bounded-logs
+    environment:
+      <<: *gpu-env
+      KAFKA_BROKERS: kafka:9092
+      S3_ENDPOINT: http://s3:9000
+      NO_PROXY: s3,kafka,starrocks,localhost,127.0.0.1
+      no_proxy: s3,kafka,starrocks,localhost,127.0.0.1
+      AWS_ACCESS_KEY_ID: visions-local
+      AWS_SECRET_ACCESS_KEY: ${S3_PASSWORD:?set S3_PASSWORD in private/t4.env}
+      MODEL_PATH: /input/yunet.onnx
+    volumes: [../../private:/input:ro]
+    command: ["/input/feed.mkv", "demo-01", "5", "1.0"]

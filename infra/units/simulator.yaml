@@ -1,0 +1,33 @@
+# Unit: RTSP test cameras (MediaMTX and two looping publishers).
+name: visions-simulator
+x-publisher: &publisher
+  image: ${SIM_FFMPEG_IMAGE:?set in infra/t4/versions.env}
+  restart: unless-stopped
+  init: true
+  user: "${REVIEW_UID:-1000}:${REVIEW_GID:-1000}"
+  entrypoint: ["/bin/sh", "/sim/publish.sh"]
+  volumes:
+    - ../../apps/feed-simulator:/sim:ro
+    - ${SIM_INPUTS:-../../feed/sample_videos}:/inputs:ro
+    - ../../private/simulator-cache:/cache
+  depends_on: [rtsp]
+services:
+  rtsp:
+    image: ${MEDIAMTX_IMAGE:?set in infra/t4/versions.env}
+    restart: unless-stopped
+    environment:
+      MTX_RTSPTRANSPORTS: tcp
+      MTX_HLS: "no"
+      MTX_WEBRTC: "no"
+      MTX_RTMP: "no"
+      MTX_SRT: "no"
+  publish-shib:
+    <<: *publisher
+    environment: {CAMERA: shib}
+  publish-shib2:
+    <<: *publisher
+    environment: {CAMERA: shib2}
+networks:
+  default:
+    external: true
+    name: visions_default

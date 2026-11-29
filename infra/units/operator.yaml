@@ -1,0 +1,46 @@
+# Unit: operator web UI/API and the recognition worker. Owns identity.sqlite.
+name: visions-operator
+x-operator: &operator
+  image: ${T4_OPERATOR_IMAGE:?set in infra/t4/versions.env}
+  init: true
+  user: "${REVIEW_UID:-1000}:${REVIEW_GID:-1000}"
+  restart: unless-stopped
+  # The snap Docker AppArmor profile rejects no-new-privileges as a security
+  # option, so the processes set it themselves.
+  entrypoint: ["/usr/bin/setpriv", "--no-new-privs"]
+  cap_drop: [ALL]
+  volumes:
+    - ${OPERATOR_DATA_HOST:?set absolute private operator directory}:/data
+    - ${YUNET_MODEL_HOST:?set absolute model path}:/models/yunet.onnx:ro
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: "3"}
+services:
+  operator-ui:
+    <<: *operator
+    command: ["python", "operator/server.py"]
+    environment:
+      IDENTITY_FIRST_PILOT: ${IDENTITY_FIRST_PILOT:-1}
+      OPERATOR_LIVE_RUN: ${FEED_RUN_ID:?configure the camera run}
+    networks: [default, monitoring]
+    ports: ["127.0.0.1:8092:8092"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8092/health',timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+  recognition:
+    <<: *operator
+    environment:
+      IDENTITY_FIRST_PILOT: ${IDENTITY_FIRST_PILOT:-1}
+    command: ["python", "-m", "identity.worker", "--opencv-threads", "${RECOGNITION_OPENCV_THREADS:-4}"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,time; assert time.time()-os.stat('/tmp/visions-recognition.ready').st_mtime < 20"]
+      interval: 10s
+      timeout: 3s
+      retries: 4
+      start_period: 20s
+networks:
+  monitoring:
+    external: true
+    name: visions_default

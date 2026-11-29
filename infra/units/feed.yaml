@@ -1,0 +1,96 @@
+# Unit: RTSP recorder, GPU detection worker, metrics exporter and soak monitor.
+# Owns private/operator (feed.sqlite, recordings). T4 + RTSP settings built in.
+name: visions-operator-feed
+x-retention: &retention
+  FEED_RETENTION_MODE: disk
+  # Recording cap: clean up above 12 GiB of segment/preview MP4s, stop at 11 GiB.
+  FEED_MAX_RECORDING_BYTES: ${FEED_MAX_RECORDING_BYTES:-12884901888}
+  FEED_RECOVER_RECORDING_BYTES: ${FEED_RECOVER_RECORDING_BYTES:-11811160064}
+  # Emergency disk protection: clean up below 8 GiB free, stop at 10 GiB free.
+  FEED_MIN_FREE_BYTES: ${FEED_MIN_FREE_BYTES:-8589934592}
+  FEED_RECOVER_FREE_BYTES: ${FEED_RECOVER_FREE_BYTES:-10737418240}
+x-env: &env
+  <<: *retention
+  FEED_RUN_ID: ${FEED_RUN_ID:?set persistent run name}
+  FEED_KEEP_LIVE: ${FEED_KEEP_LIVE:-0}
+  FEED_RUN_HOURS: ${FEED_RUN_HOURS:-24}
+  FEED_SPEED: ${FEED_SPEED:-1}
+  FEED_WORKERS: ${FEED_WORKERS:-2}
+  FEED_SOURCE_LIMIT: ${FEED_SOURCE_LIMIT:-8}
+  FEED_QUEUE_PER_SOURCE: ${FEED_QUEUE_PER_SOURCE:-2}
+  FEED_RETENTION_SECONDS: ${FEED_RETENTION_SECONDS:-3600}
+  OPERATOR_DATA: /data
+x-feed: &feed
+  image: ${T4_FEED_IMAGE:?set in infra/t4/versions.env}
+  entrypoint: ["python"]
+  user: "${REVIEW_UID:-1000}:${REVIEW_GID:-1000}"
+  init: true
+  restart: unless-stopped
+  volumes:
+    - ${OPERATOR_DATA_HOST:?set absolute private operator directory}:/data
+  logging:
+    driver: json-file
+    options: {max-size: 5m, max-file: "2"}
+  networks: [backend]
+x-health: &health
+  interval: 15s
+  timeout: 3s
+  retries: 4
+services:
+  operator-feeder:
+    <<: *feed
+    command: ["rtsp.py"]
+    environment:
+      <<: *env
+      RTSP_CAMERAS: ${RTSP_CAMERAS:?configure named RTSP camera URLs}
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "health.py", "feeder"]
+  operator-worker:
+    <<: *feed
+    entrypoint: ["python", "worker.py"]
+    command: []
+    runtime: nvidia
+    environment:
+      <<: *env
+      NVIDIA_VISIBLE_DEVICES: "0"
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      ORT_PROVIDER: cuda
+      MODEL_PATH: /models/yunet.onnx
+      DETECTION_RETENTION_TAG: "retention=rolling"
+      DETECTION_BUCKET: visions-operator
+      DETECTION_TOPIC: face.operator.v1
+      KAFKA_BROKERS: kafka:9092
+      DB_HOST: starrocks
+      S3_ENDPOINT: http://s3:9000
+      AWS_ACCESS_KEY_ID: visions-local
+      AWS_SECRET_ACCESS_KEY: ${S3_PASSWORD:?set S3_PASSWORD in private/t4.env}
+      NO_PROXY: kafka,s3,starrocks,localhost,127.0.0.1
+      JAVA_TOOL_OPTIONS: "-Xmx512m -XX:ActiveProcessorCount=2"
+    volumes:
+      - ${OPERATOR_DATA_HOST}:/data
+      - ${YUNET_MODEL_HOST:?set absolute model path}:/models/yunet.onnx:ro
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python3.12", "health.py", "worker"]
+      start_period: 30s
+  operator-exporter:
+    <<: *feed
+    command: ["exporter.py"]
+    environment: *env
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9125/health',timeout=3)"]
+  operator-soak:
+    <<: *feed
+    command: ["soak.py"]
+    environment: *env
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,time,json,pathlib; s=json.loads((pathlib.Path('/data/soaks')/os.environ['FEED_RUN_ID']/'status.json').read_text()); assert s['outcome']=='pass' or time.time()-s['sample_at']<40"]
+      interval: 20s
+      timeout: 3s
+      retries: 3
+networks:
+  backend:
+    external: true
+    name: visions_default

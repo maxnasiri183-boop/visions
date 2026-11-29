@@ -1,0 +1,65 @@
+# Unit: backend (Kafka, MinIO, StarRocks). Project "visions" owns the shared
+# network visions_default and the data volumes.
+name: visions
+x-logging: &bounded-logs
+  driver: json-file
+  options: {max-size: 10m, max-file: "3"}
+x-health: &health
+  start_period: 45s
+  interval: 20s
+  timeout: 5s
+  retries: 6
+services:
+  kafka:
+    image: ${KAFKA_IMAGE:?set in infra/t4/versions.env}
+    restart: unless-stopped
+    logging: *bounded-logs
+    healthcheck:
+      <<: *health
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9092"]
+    ports: ["127.0.0.1:19092:19092"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,HOST://:19092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,HOST://127.0.0.1:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,HOST:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes: [kafka-data:/var/lib/kafka/data]
+  s3:
+    image: ${MINIO_IMAGE:?set in infra/t4/versions.env}
+    restart: unless-stopped
+    logging: *bounded-logs
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/ready"]
+    entrypoint: ["minio"]
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: visions-local
+      MINIO_ROOT_PASSWORD: ${S3_PASSWORD:?set S3_PASSWORD in private/t4.env}
+    ports: ["127.0.0.1:19000:9000"]
+    volumes: [crop-data:/data]
+  starrocks:
+    image: ${STARROCKS_IMAGE:?set in infra/t4/versions.env}
+    restart: unless-stopped
+    logging: *bounded-logs
+    healthcheck:
+      <<: *health
+      test: ["CMD", "mysql", "-h127.0.0.1", "-P9030", "-uroot", "-e", "SHOW BACKENDS"]
+    command: ["/bin/sh", "-c", "umask 022 && exec ./entrypoint.sh"]
+    ulimits:
+      nofile: {soft: 65536, hard: 65536}
+    ports: ["127.0.0.1:19030:9030"]
+    volumes:
+      - fe-meta:/data/deploy/starrocks/fe/meta
+      - be-data:/data/deploy/starrocks/be/storage
+volumes:
+  kafka-data: {}
+  crop-data: {}
+  fe-meta: {}
+  be-data: {}

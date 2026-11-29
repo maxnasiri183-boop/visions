@@ -1,0 +1,32 @@
+# Unit: third RTSP test camera, encoded with NVENC from a recorded clip.
+# Kept as its own project so its container keeps its name.
+name: visions-simulator-camera4
+services:
+  publish-camera4:
+    image: ${SIM_FFMPEG_IMAGE:?set in infra/t4/versions.env}
+    init: true
+    restart: unless-stopped
+    user: "1000:1000"
+    runtime: nvidia
+    environment:
+      NVIDIA_VISIBLE_DEVICES: "0"
+      NVIDIA_DRIVER_CAPABILITIES: video,compute,utility
+    entrypoint: ["ffmpeg"]
+    command: [-nostdin, -hide_banner, -loglevel, error, -re, -stream_loop, "-1", -threads, "2",
+      -i, /input/source.mp4, -map, "0:v:0", -an, -c:v, h264_nvenc, -preset, p4, -tune, ll,
+      -b:v, 2800k, -maxrate, 4M, -bufsize, 4M, -pix_fmt, yuv420p, -g, "40", -bf, "0",
+      -force_key_frames, "expr:gte(t,n_forced*2)", -rtsp_transport, tcp, -f, rtsp,
+      "rtsp://rtsp:8554/camera4"]
+    volumes:
+      - type: bind
+        source: ${SIM_CAMERA4_INPUT:?set the camera4 source clip in private/t4.env}
+        target: /input/source.mp4
+        read_only: true
+        bind: {create_host_path: false}
+    logging:
+      driver: json-file
+      options: {max-size: 5m, max-file: "2"}
+networks:
+  default:
+    external: true
+    name: visions_default
