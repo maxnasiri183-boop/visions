@@ -67,6 +67,10 @@ services:
       AWS_SECRET_ACCESS_KEY: ${S3_PASSWORD:?set S3_PASSWORD in private/t4.env}
       NO_PROXY: kafka,s3,starrocks,localhost,127.0.0.1
       JAVA_TOOL_OPTIONS: "-Xmx512m -XX:ActiveProcessorCount=2"
+      # Kafka keeps operator detections this long so SQL loading can resume after
+      # an outage (about 2,100 messages/h of ~1 KB in late 2026).
+      OPERATOR_TOPIC_RETENTION_MS: ${OPERATOR_TOPIC_RETENTION_MS:-259200000}
+      OPERATOR_TOPIC_RETENTION_BYTES: ${OPERATOR_TOPIC_RETENTION_BYTES:-1073741824}
     volumes:
       - ${OPERATOR_DATA_HOST}:/data
       - ${YUNET_MODEL_HOST:?set absolute model path}:/models/yunet.onnx:ro

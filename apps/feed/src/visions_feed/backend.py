@@ -10,7 +10,7 @@ import boto3
 import pymysql
 from botocore.config import Config
 from botocore.exceptions import ClientError
-from kafka.admin import KafkaAdminClient, NewTopic
+from kafka.admin import ConfigResource, ConfigResourceType, KafkaAdminClient, NewTopic
 from kafka.errors import TopicAlreadyExistsError
 from .retention import pressure, usage
 from .db import DATA, connect, local, state
@@ -47,6 +47,24 @@ def sql():
     )
 
 
+def topic_configs():
+    """Retention of the operator topic, sized so SQL loading can resume after an outage.
+
+    Routine Load can only catch up on offsets Kafka still holds. Kafka deletes a
+    segment once it is older than retention.ms or the partition exceeds
+    retention.bytes, whichever comes first.
+    """
+    retention_ms = int(os.getenv("OPERATOR_TOPIC_RETENTION_MS", str(72 * 3600 * 1000)))
+    retention_bytes = int(os.getenv("OPERATOR_TOPIC_RETENTION_BYTES", str(1024**3)))
+    if retention_ms < 3600 * 1000 or retention_bytes < 64 * 1024**2:
+        raise ValueError("Operator topic retention must keep at least 1 h and 64 MiB")
+    return {
+        "retention.ms": str(retention_ms),
+        "segment.ms": "300000",
+        "retention.bytes": str(retention_bytes),
+    }
+
+
 def provision():
     s3 = store()
     try:
@@ -71,23 +89,13 @@ def provision():
     with closing(
         KafkaAdminClient(bootstrap_servers=os.getenv("KAFKA_BROKERS", "kafka:9092"))
     ) as admin:
+        configs = topic_configs()
         try:
-            admin.create_topics(
-                [
-                    NewTopic(
-                        TOPIC,
-                        1,
-                        1,
-                        topic_configs={
-                            "retention.ms": "7200000",
-                            "segment.ms": "300000",
-                            "retention.bytes": str(256 * 1024**2),
-                        },
-                    )
-                ]
-            )
+            admin.create_topics([NewTopic(TOPIC, 1, 1, topic_configs=configs)])
         except TopicAlreadyExistsError:
-            pass
+            # Apply changed retention to the existing topic. AlterConfigs replaces
+            # the topic's dynamic configuration, so it always sends the full set.
+            admin.alter_configs([ConfigResource(ConfigResourceType.TOPIC, TOPIC, configs=configs)])
     with sql() as db, db.cursor() as c:
         text = (
             open(os.getenv("VISIONS_DETECTIONS_SQL", "/feed/detections.sql"))
