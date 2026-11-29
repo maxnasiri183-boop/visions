@@ -34,6 +34,13 @@ def inspect(name):
     return json.loads(result.stdout)[0] if result.returncode == 0 else None
 
 
+def image_revision(image_id):
+    return subprocess.run(
+        ["docker", "image", "inspect", image_id, "--format", '{{index .Config.Labels "org.opencontainers.image.revision"}}'],
+        capture_output=True, text=True,
+    ).stdout.strip()
+
+
 def running_view(info):
     config, host = info["Config"], info["HostConfig"]
     return {
@@ -85,6 +92,12 @@ def main():
             if info is None:
                 print(f"{unit:10} {container}: not running" + (" (on-demand job)" if service.get("profiles") else ""))
                 continue
+            tag = service["image"].rsplit(":", 1)[-1]
+            if len(tag) == 40 and all(c in "0123456789abcdef" for c in tag):
+                label = image_revision(info["Image"])
+                if label != tag:
+                    print(f"{unit:10} {container}: image {service['image']} is labelled {label}  [unexpected]")
+                    unexpected += 1
             if info["Config"]["Labels"].get("com.docker.compose.config-hash") == hashes[name]:
                 print(f"{unit:10} {container}: unchanged")
                 continue
@@ -95,12 +108,18 @@ def main():
                 if k != "raw_sources" and live[k] != want[k]
                 and not (k in ("entrypoint", "command", "user") and not want[k])
             ]
+            # Compare the variables the unit sets; the image supplies the rest.
+            env = dict(item.split("=", 1) for item in info["Config"].get("Env") or [])
+            for key, value in sorted((service.get("environment") or {}).items()):
+                if env.get(key) != (value if value is None else str(value)):
+                    changes.append(f"environment {key} ({'added' if key not in env else 'changed'})")
             paths_only = live["raw_sources"] != want["raw_sources"]
             detail = ", ".join(changes) if changes else ("bind source path spelling only (same files)" if paths_only else "compose metadata only")
             expected = container in args.expect
             print(f"{unit:10} {container}: WILL RECREATE: {detail}" + ("" if expected else "  [unexpected]"))
             for k in changes:
-                print(f"    {k}: running={live[k]}\n    {' ' * len(k)}  unit   ={want[k]}")
+                if k in live:
+                    print(f"    {k}: running={live[k]}\n    {' ' * len(k)}  unit   ={want[k]}")
             if paths_only and not changes:
                 for target, source in sorted(want["raw_sources"].items()):
                     if live["raw_sources"].get(target) != source:

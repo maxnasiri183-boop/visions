@@ -3,6 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 revision=${1:-$(git rev-parse HEAD)}
+# Components deploy independently: the feed and operator may run different commits.
+feed_revision=${FEED_REVISION:-$revision}
+operator_revision=${OPERATOR_REVISION:-$revision}
 docker_cli=(docker)
 if ! docker info >/dev/null 2>&1; then docker_cli=(sudo -n docker); fi
 for pair in visions-operator/recognition visions-operator/operator-ui \
@@ -11,10 +14,12 @@ for pair in visions-operator/recognition visions-operator/operator-ui \
   container=$("${docker_cli[@]}" ps -q --filter "label=com.docker.compose.project=${pair%/*}" --filter "label=com.docker.compose.service=${pair#*/}")
   image=$("${docker_cli[@]}" inspect "$container" --format '{{.Image}}')
   actual=$("${docker_cli[@]}" image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
-  if [[ "$actual" != "$revision" ]]; then echo "$pair serves $actual, expected $revision" >&2; exit 1; fi
+  expected=$operator_revision
+  [[ "$pair" == visions-operator-feed/* ]] && expected=$feed_revision
+  if [[ "$actual" != "$expected" ]]; then echo "$pair serves $actual, expected $expected" >&2; exit 1; fi
   echo "$pair $actual"
 done
-python3 - "$revision" <<'PY'
+python3 - "$operator_revision" <<'PY'
 from urllib.request import urlopen
 from pathlib import Path
 import json,re,sys

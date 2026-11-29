@@ -5,6 +5,10 @@ WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/tmp/gradle gradle --no-daemon --max-workers=2 -Pcuda=true :detection-worker:installDist
 
+# `make test-detector` builds only this stage: unit tests with the CPU runtime.
+FROM build AS test
+RUN --mount=type=cache,target=/tmp/gradle gradle --no-daemon --max-workers=2 test
+
 FROM eclipse-temurin:21-jre-noble AS java
 FROM nvidia/cuda:12.8.1-cudnn-runtime-ubuntu24.04
 ENV JAVA_HOME=/opt/java/openjdk
