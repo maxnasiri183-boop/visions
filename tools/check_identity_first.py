@@ -21,7 +21,7 @@ args = parser.parse_args()
 def serve_fixture(db, root):
     """Use two generated faces so this playback test needs no private biometric data."""
     import cv2
-    from server import create_app
+    from visions_operator.server import create_app
     from waitress import serve
 
     frame = np.full((200, 320, 3), (225, 234, 226), dtype=np.uint8)
