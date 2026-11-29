@@ -524,6 +524,7 @@ def scrape(report):
         soak = report["soak"]
         for field in ("sample_at", "elapsed_seconds", "alerts", "open_alerts"):
             emit("soak_" + field, soak[field])
+    emit("pipeline_healthy", not report.get("pipeline_problems"))
     job = report.get("routine_load", {})
     emit("routine_load_available", job.get("available"))
     emit("routine_load_running", job.get("state") == "RUNNING")
@@ -542,11 +543,41 @@ def scrape(report):
     return ("\n".join(lines) + "\n").encode()
 
 
+PIPELINE_GRACE = float(os.getenv("PIPELINE_GRACE_SECONDS", "300"))
+PENDING_SQL_LIMIT = int(os.getenv("PIPELINE_PENDING_SQL_LIMIT", "300"))
+LOAD_LAG_LIMIT = int(os.getenv("PIPELINE_LOAD_LAG_LIMIT", "1000"))
+_problem_since = {}
+
+
+def pipeline_problems(report, now):
+    """Problems in the Kafka-to-SQL path that have lasted beyond the grace period.
+
+    A paused Routine Load once went unnoticed for hours while every container
+    reported healthy; these conditions make the exporter's health check fail.
+    """
+    job = report.get("routine_load", {})
+    current = {}
+    if job.get("state") != "RUNNING":
+        current["routine_load"] = f"Routine Load {job.get('state', 'unknown')}: {job.get('last_error', '')}".strip()
+    if (report.get("pending_sql") or 0) > PENDING_SQL_LIMIT:
+        current["pending_sql"] = f"{report['pending_sql']} observations not yet visible in SQL"
+    if (job.get("lag") or 0) > LOAD_LAG_LIMIT:
+        current["load_lag"] = f"Routine Load is {job['lag']} Kafka records behind"
+    for key in list(_problem_since):
+        if key not in current:
+            del _problem_since[key]
+    for key in current:
+        _problem_since.setdefault(key, now)
+    return [text for key, text in current.items() if now - _problem_since[key] >= PIPELINE_GRACE]
+
+
 def collect():
     global SNAPSHOT
     while True:
         try:
-            SNAPSHOT = snapshot()
+            report = snapshot()
+            report["pipeline_problems"] = pipeline_problems(report, time.time())
+            SNAPSHOT = report
         except Exception as e:
             print(
                 f"Operator diagnostics unavailable: {type(e).__name__}: {e}", flush=True
@@ -561,14 +592,15 @@ class Handler(BaseHTTPRequestHandler):
         if self.path not in ("/health", "/summary", "/metrics") or report is None:
             self.send_error(503 if report is None else 404)
             return
+        problems = report.get("pipeline_problems", [])
         body = (
             scrape(report)
             if self.path == "/metrics"
             else json.dumps(
-                report if self.path == "/summary" else {"ok": True}
+                report if self.path == "/summary" else {"ok": not problems, "problems": problems}
             ).encode()
         )
-        self.send_response(200)
+        self.send_response(503 if self.path == "/health" and problems else 200)
         self.send_header(
             "Content-Type",
             "text/plain; version=0.0.4"

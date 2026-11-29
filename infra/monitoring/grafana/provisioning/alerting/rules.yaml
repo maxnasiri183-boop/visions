@@ -1,0 +1,260 @@
+# Grafana alert rules for the Visions pipeline (provisioned; edit here, not in the UI).
+# Without a contact point, alerts are visible under Alerting in Grafana and in the
+# feed exporter health; add a contact point to deliver notifications.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: visions-pipeline
+    folder: Visions
+    interval: 1m
+    rules:
+      - uid: visions-routine-load-stopped
+        title: Routine Load is not running
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: visions-metrics
+            model:
+              refId: A
+              expr: 'max(visions_operator_routine_load_running)'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}
+        for: 5m
+        noDataState: Alerting
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: 'StarRocks Routine Load visions_operator.load_detections is not RUNNING. Check offsets before resuming (docs/runbook-t4.md).'
+      - uid: visions-sql-backlog
+        title: Detections are not reaching SQL
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: visions-metrics
+            model:
+              refId: A
+              expr: 'max(visions_operator_pending_sql)'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [300]}
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: 'More than 300 published detections have not become visible in StarRocks for 10 minutes.'
+      - uid: visions-routine-load-lag
+        title: Routine Load is falling behind Kafka
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: visions-metrics
+            model:
+              refId: A
+              expr: 'max(visions_operator_routine_load_lag)'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [1000]}
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: 'Routine Load is more than 1000 Kafka records behind for 10 minutes.'
+      - uid: visions-pipeline-unhealthy
+        title: Feed pipeline health check failing
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: visions-metrics
+            model:
+              refId: A
+              expr: 'min(visions_operator_pipeline_healthy)'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: 'The feed exporter reports a lasting Kafka-to-SQL problem; see its /health for the reason.'
+      - uid: visions-disk-low
+        title: Operator disk below 10 GiB free
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: visions-metrics
+            model:
+              refId: A
+              expr: 'min(visions_operator_disk_free_bytes) / 1073741824'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [10]}
+        for: 5m
+        noDataState: Alerting
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: 'Free space on the operator volume is below the emergency recovery mark; retention is deleting recordings.'
+      - uid: visions-recording-cap-exceeded
+        title: Recordings exceed the cap
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: visions-metrics
+            model:
+              refId: A
+              expr: 'max(visions_operator_recording_bytes / visions_operator_recording_limit_bytes)'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [1.1]}
+        for: 15m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: 'Retained video has stayed more than 10% above FEED_MAX_RECORDING_BYTES; cleanup is not keeping up.'
+      - uid: visions-camera-offline
+        title: Camera offline
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: visions-metrics
+            model:
+              refId: A
+              expr: 'visions_operator_source_online'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: 'A configured RTSP camera has not delivered segments for 5 minutes.'
+      - uid: visions-scrape-down
+        title: Metrics endpoint down
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: visions-metrics
+            model:
+              refId: A
+              expr: 'up{job=~"operator|host"}'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}
+        for: 5m
+        noDataState: Alerting
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: 'Prometheus cannot scrape a Visions metrics endpoint; other alerts may be blind.'
+      - uid: visions-container-unhealthy
+        title: Container health check failing
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: visions-metrics
+            model:
+              refId: A
+              expr: 'visions_container_healthy{job="host"}'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: 'A Visions container reports unhealthy.'
+      - uid: visions-telemetry-stale
+        title: Host telemetry collector stopped
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: visions-metrics
+            model:
+              refId: A
+              expr: 'visions_telemetry_age_seconds{job="host"}'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [60]}
+        for: 5m
+        noDataState: Alerting
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: 'The container or GPU collector has not written its file for over a minute.'
