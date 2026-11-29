@@ -17,7 +17,9 @@ RUN = os.environ.get("FEED_RUN_ID", "rtsp")
 SECONDS = 2
 
 
-def register(db, camera, session, path):
+def register(db, camera, session, path, queue=True):
+    """Record a finalized segment. A queued segment replaces the camera's waiting
+    inference work; with queue=False (recovered sessions) it is only browsable."""
     relative = str(path.relative_to(DATA))
     oid = "occ-" + uuid.uuid5(uuid.NAMESPACE_URL, relative).hex
     if db.execute("SELECT 1 FROM occurrences WHERE occurrence_id=?", (oid,)).fetchone():
@@ -47,17 +49,18 @@ def register(db, camera, session, path):
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     with db:
         db.execute("BEGIN IMMEDIATE")
-        # A slow detector may drop queued work. Its recording remains browsable.
-        db.execute(
-            """INSERT OR IGNORE INTO recording_skips SELECT occurrence_id,frame_count-last_frame-1
-            FROM occurrences WHERE run_id=? AND source_id=? AND state IN ('queued','retry')""",
-            (RUN, camera),
-        )
-        db.execute(
-            """UPDATE occurrences SET state='recorded',finished_at=? WHERE
-            run_id=? AND source_id=? AND state IN ('queued','retry')""",
-            (time.time(), RUN, camera),
-        )
+        if queue:
+            # A slow detector may drop queued work. Its recording remains browsable.
+            db.execute(
+                """INSERT OR IGNORE INTO recording_skips SELECT occurrence_id,frame_count-last_frame-1
+                FROM occurrences WHERE run_id=? AND source_id=? AND state IN ('queued','retry')""",
+                (RUN, camera),
+            )
+            db.execute(
+                """UPDATE occurrences SET state='recorded',finished_at=? WHERE
+                run_id=? AND source_id=? AND state IN ('queued','retry')""",
+                (time.time(), RUN, camera),
+            )
         seq = db.execute(
             "SELECT coalesce(max(sequence),-1)+1 FROM occurrences WHERE run_id=? AND source_id=?",
             (RUN, camera),
@@ -82,12 +85,19 @@ def register(db, camera, session, path):
                 duration,
             ),
         )
+        if not queue:
+            db.execute(
+                "UPDATE occurrences SET state='recorded',finished_at=? WHERE occurrence_id=?",
+                (time.time(), oid),
+            )
+            db.execute("INSERT OR IGNORE INTO recording_skips VALUES(?,?)", (oid, frames))
 
 
 def recover(db, camera, folder):
+    """Register what an interrupted session left behind, without queueing inference."""
     for path in sorted(folder.glob("[0-9]" * 9 + ".mp4")):
         try:
-            register(db, camera, folder.name, path)
+            register(db, camera, folder.name, path, queue=False)
         except (subprocess.CalledProcessError, KeyError, ValueError) as error:
             # Keep a partial recording for inspection and report the gap.
             state(db, "capture:" + camera, "partial_recording", f"{path.name}: {error}")
@@ -139,14 +149,16 @@ def capture(db, camera, url, root):
                     db, "capture:" + camera, "storage_guard", "Free space below reserve"
                 )
                 break
+            # Heartbeat on every pass, also while registration works through a
+            # backlog; state() writes at most every two seconds per service.
+            status = "online" if index or (folder / f"{index + 1:09d}.mp4").exists() else "connecting"
+            state(db, "capture:" + camera, status)
+            state(db, "source:" + camera, status)
             if (folder / f"{index + 1:09d}.mp4").exists():
                 register(db, camera, folder.name, folder / f"{index:09d}.mp4")
                 index += 1
                 last = time.monotonic()
             else:
-                status = "online" if index else "connecting"
-                state(db, "capture:" + camera, status)
-                state(db, "source:" + camera, status)
                 if time.monotonic() - last > 35:
                     break
                 STOP.wait(0.25)
@@ -170,14 +182,27 @@ def capture(db, camera, url, root):
             folder.rmdir()
 
 
+def recover_sessions(camera, folders):
+    db = connect()
+    for folder in folders:
+        try:
+            recover(db, camera, folder)
+        except (OSError, sqlite3.Error) as error:
+            db.rollback()
+            state(db, "capture:" + camera, "partial_recording", f"{folder.name}: {type(error).__name__}")
+
+
 def camera_loop(camera, url):
     root = DATA / "recordings" / camera
     root.mkdir(parents=True, exist_ok=True)
     db = connect()
+    # Sessions interrupted by a restart are registered in the background so the
+    # camera starts recording again at once.
+    interrupted = [marker.parent for marker in root.glob("*/.open")]
+    if interrupted:
+        threading.Thread(target=recover_sessions, args=(camera, interrupted), daemon=True).start()
     while not STOP.is_set():
         try:
-            for marker in root.glob("*/.open"):
-                recover(db, camera, marker.parent)
             if budget():
                 capture(db, camera, url, root)
                 if budget():
