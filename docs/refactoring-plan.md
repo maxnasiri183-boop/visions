@@ -30,6 +30,14 @@ Approved 2026-11-28. Each phase is a local branch, independently testable and re
 | 5 | Data ownership: `visions_feed.published` and `identity.published`, an occurrence event table, recognition storing its cursors in its own database, the operator merging the two in Python, and a rule check. | Rule check passes; regression test for recognition working on `expiring` occurrences; `/frames` p95 latency within 10% |
 | 6 | Simplify oversized functions: `expire`, `exporter.snapshot`, `operator/server.py`, the frontend data hooks. | `/metrics` output identical side by side; retention checks pass |
 
+## Progress
+
+| Phase | State |
+|---|---|
+| 0 | Done 2026-11-29. Cap, batched expiry and SQL recovery deployed and verified. |
+| 1 | Done 2026-11-29. Packaging stack deployed (0b36cf2); fixed clip, replay and bundle identical. |
+| 2 | Done 2026-11-29. `Makefile`, `infra/units/`, `infra/t4/versions.env`, Kafka retention 72 h / 1 GiB, [deploy guide](deploy.md) and [runbook](runbook-t4.md). Live host switched to the unit files; feed deployed alone and rollback rehearsed. Deviations: no bake file (the Makefile declares the build order); the operator frontend builds on the host because no Node image is reachable from it; the legacy root Compose files stay until Phase 3. |
+
 ## Reliability: a failure in the data pipeline must not stay undetected
 
 Context: on 2026-11-28 StarRocks paused Routine Load because the host disk was full, and no alert fired. Kafka's 2 h retention then removed offsets the job had not consumed. Resuming it without checking offsets skipped rows that were still in Kafka. 266 rows were recovered afterwards from `feed.sqlite` (procedure below).
@@ -38,11 +46,11 @@ Context: on 2026-11-28 StarRocks paused Routine Load because the host disk was f
 |---|---|---|
 | Resume guard | 4 | One command resumes Routine Load. It compares the job's committed offset with Kafka's earliest and latest offsets. If the next offset is older than Kafka's earliest, it refuses, reports the missing range and points to the recovery tool. A job is never resumed from `OFFSET_END` silently. |
 | Alerts | 3 | Grafana alerts when Routine Load is not `RUNNING` for 5 minutes, when Kafka→SQL lag or `pending_sql` keeps growing for 10 minutes, and when free disk falls below the emergency threshold. The feed health check reports unhealthy in the same conditions, so it shows in `docker ps`. |
-| Kafka retention | 2 | `retention.ms` and `retention.bytes` for `face.operator.v1` become deployment settings in `versions.env` (today they are hard-coded to 2 h and 256 MiB in `feed/backend.py`). Defaults sized for a 24 h outage at the current rate, within the disk budget. |
+| Kafka retention | 2 (done) | `retention.ms` and `retention.bytes` for `face.operator.v1` become deployment settings in `versions.env` (today they are hard-coded to 2 h and 256 MiB in `feed/backend.py`). Defaults sized for a 24 h outage at the current rate, within the disk budget. |
 | Recovery tool | 4 | Repeatable and idempotent: find observations with `sql_visible_at IS NULL` older than the lag threshold, export a backup, compare with Kafka where retained, load with one labelled strict Stream Load, verify every column, and let the SQL observer mark them visible. |
 | Recorder heartbeat | 3 | The recorder writes its source heartbeat only when it has caught up with ffmpeg, so a registration backlog under SQLite contention shows a recording camera as offline. Heartbeat on a timer from the camera loop, and report the registration backlog as a metric. |
 | Recorder restart | 3 | On restart the recorder registers the previous session's unregistered segments before it starts capturing that camera, so a deploy loses about 2 minutes of footage per camera. Start capture first and recover the old session in the background. |
-| Host runbook | 2 | Docker on this host is a snap. After a snap refresh, AppArmor can deny container signals, and a daemon restart can leave stale runtime state (`container with given ID already exists`). Covers checks, the `snap restart docker` recovery, starting Visions in dependency order, and `docker pause` as a safe way to stop the recorder. |
+| Host runbook | 2 (done, [runbook-t4.md](runbook-t4.md)) | Docker on this host is a snap. After a snap refresh, AppArmor can deny container signals, and a daemon restart can leave stale runtime state (`container with given ID already exists`). Covers checks, the `snap restart docker` recovery, starting Visions in dependency order, and `docker pause` as a safe way to stop the recorder. |
 
 ### Manual SQL recovery procedure (until the tool exists)
 
