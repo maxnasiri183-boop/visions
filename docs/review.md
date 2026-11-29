@@ -10,19 +10,13 @@ Open [Review](http://127.0.0.1:8091/). Pick a saved run, go to its inference fra
 
 **New run** creates a new source and processes a single frame at the chosen feed speed. The fixed 512 × 512 clip has a labeled face in frames 0–9 and blank frames 10–19. Pick frame 15 for a verified empty manifest. Other frames in a run show “Frame not processed.” Job progress distinguishes pending work from processing errors. **Replay observation** republishes the saved observation with the same source and ID, waits for Routine Load to pass the new offset, and counts matching SQL rows. Observations contain face detection confidence. This pipeline has no recognition worker.
 
-Review includes the API and launches a bounded CPU detector subprocess for each job. The Java job has the same worker distribution as the CLI image. Review accepts one job at a time. It has no Docker socket, shell command endpoint or connection to a public ingress. It trusts the local browser and SSH user. Do not expose it through a public proxy. Operations is at [/operations](http://127.0.0.1:8091/operations). Grafana is at [port 13000](http://127.0.0.1:13000/).
+Review includes the API and launches a bounded detector subprocess on the T4 GPU for each job. The Java job has the same worker distribution as the CLI image. Review accepts one job at a time. It has no Docker socket, shell command endpoint or connection to a public ingress. It trusts the local browser and SSH user. Do not expose it through a public proxy. Grafana is at [port 13000](http://127.0.0.1:13000/).
 
 ## Deploy
 
-From the checkout, run the following command on this A100 host. It builds Review and both CPU and GPU workers, starts the persistent services, and waits for their health checks. The GPU sampler uses the host NVIDIA CDI device. Omit `--gpu` on a CPU-only host. The command uses Ubuntu's Docker CLI and can prompt for sudo if the current user needs it. The fixture builder requires Python 3.10+, FFmpeg and ffprobe.
+Review is the `review` unit. Deploy it after the backend with `make deploy-backend deploy-review` (see the [deployment guide](deploy.md)). The [GPU guide](gpu.md) covers the CUDA checks and the on-demand detector job.
 
-```sh
-tools/start_workspace.sh --gpu
-```
-
-The [Operations guide](operations.md) covers collectors, retention and dashboard semantics. The [GPU guide](gpu.md) describes installing the container toolkit and building the separate on-demand CUDA worker.
-
-On a fresh deployment, choose **New run** in Review. The first job provisions the database, primary-key table, Routine Load job, bucket and Kafka topic. To run the standalone CPU reference check, use the existing acceptance runner.
+On a fresh deployment, choose **New run** in Review. The first job provisions the database, primary-key table, Routine Load job, bucket and Kafka topic. To trace one detection from the command line with the on-demand GPU job:
 
 ```sh
 python3 -m venv .venv
@@ -30,8 +24,8 @@ python3 -m venv .venv
 .venv/bin/python tools/acceptance.py --speed 1
 ```
 
-Compose stores Kafka data, S3 objects, StarRocks data and metadata, Prometheus samples, and Grafana data in named volumes. The host's `private/` directory holds the clip, model, reports and UI job history. Replays of an older saved run write a sidecar to `private/.review/`. First and last offsets, the saved SQL snapshot and worker logs survive an application restart. An interrupted job is marked as an error at startup. A fresh source can be started independently. The CPU reference and GPU benchmark use distinct image tags.
+Compose stores Kafka data, S3 objects, StarRocks data and metadata, Prometheus samples, and Grafana data in named volumes. The host's `private/` directory holds the clip, model, reports and UI job history. Replays of an older saved run write a sidecar to `private/.review/`. First and last offsets, the saved SQL snapshot and worker logs survive an application restart. An interrupted job is marked as an error at startup. A fresh source can be started independently.
 
-Run `docker compose logs --tail 100 review` for application errors. Per-job detector logs are in `private/.review/<source>.log`. Use `docker compose stop review` to release just the Review endpoint. The separate report on host port 8080 belongs to the earlier deployment.
+Run `docker logs --tail 100 visions-review-1` for application errors. Per-job detector logs are in `private/.review/<source>.log`. Use `docker stop visions-review-1` to release just the Review endpoint; `make deploy-review` starts it again.
 
 For a repeatable browser acceptance test, install Python Playwright in the test environment and run `python tools/browser_check.py --chromium /path/to/chrome`. This creates two new sources and verifies playback, frame alignment at desktop and phone widths, SQL evidence, a replay and a blank frame.

@@ -1,62 +1,37 @@
 # Visions
 
-Visions ingests file or RTSP video, publishes face detections through Kafka to StarRocks, and serves retained footage and gallery matches in a Persian operator workspace. Engineering Review and Grafana expose the pipeline evidence and metrics.
+Visions records RTSP cameras on a single Tesla T4 host, detects faces with YuNet on the GPU, publishes each detection through Kafka to StarRocks, and recognizes people against a versioned reference gallery. Operators use a Persian web workspace for live video, retained recordings and gallery search. Engineers use the Review workspace and Grafana.
 
-- **Run a workspace.** Start the fixed-clip engineering workspace with `tools/start_workspace.sh`. For the two-camera operator deployment, use the [RTSP setup and storage guide](apps/feed-simulator/README.md).
-- **Find a component.** The [packaging guide](docs/packaging.md) maps each command to its source, dependencies and deployment. The [contributor guide](AGENTS.md) explains where new code belongs.
-- **Try the standalone photo example.** The CPU sample below detects faces with YuNet and compares two aligned face embeddings with SFace.
+- **Build, test and deploy.** Everything runs through the root `Makefile` (`make test`, `make build`, `make deploy-<unit>`, `make check`). See the [deployment guide](docs/deploy.md) and the [host runbook](docs/runbook-t4.md).
+- **Find a component.** The [packaging guide](docs/packaging.md) maps each command to its source, dependencies and deployment unit. The [contributor guide](AGENTS.md) explains where new code belongs. The [refactoring plan](docs/refactoring-plan.md) records the current architecture decisions.
+- **Cameras and retention.** The [feed simulator guide](apps/feed-simulator/README.md) covers the RTSP test cameras, the 12 GiB recording cap, live face overlays and recognition.
 
-## File feed and StarRocks
+## Operator workspace
 
-The first Java 21 milestone replays a local clip at a configurable speed and traces one selected face through S3 and Kafka to a StarRocks primary-key row. The acceptance runner replays the same observation and compares the stored crop pixel by pixel. [راهنمای فارسی اجرا و بازبینی](docs/first-feed.fa.md)
+Watch a camera, inspect a face against the reference gallery, or find historical appearances from an independent photo. Use the SSH tunnel described in the [operator guide](docs/operator.md). Reviewed people and their evidence are described in the [identity guide](docs/identity-first.md).
 
-## T4 RTSP cameras
+## Engineering Review and monitoring
 
-The [feed simulator guide](feedsimulator/README.md) covers the two looping cameras, disk-based video retention, live face overlays and IRDB recognition on the T4 VM.
+Play the fixed clip, inspect a frame and its stored crop, trace an observation through Kafka and SQL, or replay it from the [Review workspace](docs/review.md). Grafana on loopback port 13000 opens on the operator dashboard, with pipeline rates, SQL visibility, retention, host, GPU and container health, and alert rules for a stalled pipeline. The [throughput guide](docs/throughput.md) explains the charts.
 
-## Run the Python sample
+## Standalone photo example
 
-From this directory with Python 3.10 or newer, run the following commands. Internet access is needed to fetch models and sample photos on first use.
+From the repository root with Python 3.10 or newer, run the CPU example. It detects faces with YuNet and compares two aligned face embeddings with SFace. Internet access is needed to fetch models and sample photos on first use.
 
 ```sh
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
-python samples.py huggingface
-python vision.py detect samples/huggingface/reference.jpg
-python vision.py verify samples/huggingface/reference.jpg samples/huggingface/same.jpg
-python vision.py verify samples/huggingface/reference.jpg samples/huggingface/different.jpg
+python -m pip install -r research/portraits/requirements.txt
+python -m research.portraits.samples huggingface
+python -m research.portraits.vision detect samples/huggingface/reference.jpg
+python -m research.portraits.vision verify samples/huggingface/reference.jpg samples/huggingface/same.jpg
+python -m research.portraits.vision verify samples/huggingface/reference.jpg samples/huggingface/different.jpg
 ```
 
-On Windows, activate with `.venv\Scripts\activate`. Use the filenames printed by the sampler if their extensions differ.
+For the Kaggle example, run `python -m research.portraits.samples kaggle` and use the files in `samples/kaggle/` with the same commands. Both sources contain a version of Labeled Faces in the Wild, so their samples may overlap. These examples demonstrate inference. To measure performance, use held-out labeled pairs and report false matches and missed matches at the chosen threshold. Use `--threshold` on verify to change the default cosine cutoff of 0.363. A similarity score is not a probability.
 
-After preparing the Review demo assets, run `python vision.py detect private/astronaut.png` to test detection offline. The command verifies and uses the local YuNet model in `private/yunet.onnx`.
+Data and models: [LFW on Hugging Face](https://huggingface.co/datasets/marcelohaps/lfw) · [LFW on Kaggle](https://www.kaggle.com/datasets/jessicali9530/lfw-dataset) · [YuNet](https://huggingface.co/opencv/face_detection_yunet) · [SFace](https://huggingface.co/opencv/face_recognition_sface)
 
-For the Kaggle example, run `python samples.py kaggle` and use the files in `samples/kaggle/` with the same commands. KaggleHub downloads the dataset to its cache before the sampler selects three photos. Each source contains a version of Labeled Faces in the Wild, so samples from the two sources may overlap. These examples demonstrate inference. To measure performance, use held-out labeled pairs and report false matches and missed matches at the chosen threshold.
+## Research
 
-## Data and models
-
-- https://huggingface.co/datasets/marcelohaps/lfw
-- https://www.kaggle.com/datasets/jessicali9530/lfw-dataset
-- https://huggingface.co/opencv/face_detection_yunet
-- https://huggingface.co/opencv/face_recognition_sface
-
-Use the --threshold option on verify to adjust the default cosine cutoff of 0.363. A similarity score is not a probability.
-
-## Browser workspace
-
-Play the fixed clip, inspect a frame and its stored crop, trace an observation through Kafka and SQL, or replay it from the [Review workspace](docs/review.md).
-
-On a single Tesla T4, run `./tools/start_workspace.sh --t4` to use CUDA for browser Review jobs. The [T4 walkthrough](docs/gpu.md#tesla-t4-review-workspace) includes the two reference frames and the per-job GPU check.
-
-The [Operations guide](docs/operations.md) covers live pipeline rates, ingestion backlog, stage timings and Grafana. The [A100 profile](docs/gpu.md) verifies the execution provider inside the container. The [sustained benchmark](docs/benchmark.md) measures complete labeled feeds across simultaneous streams.
-
-## Persian video operator pilot
-
-Watch a private source, inspect a face against a versioned reference gallery, or find historical video appearances from an independent photo. Use the SSH tunnel and the prepared-server startup command in the [operator guide](docs/operator.md).
-
-## Portrait-to-video and production-rate demo
-
-Open a real enrollment portrait, follow a matching face into its recording, inspect the frozen decision and SQL evidence, then change the source speed and watch Kafka and SQL rates in Grafana. The [laptop walkthrough and deployment runbook](docs/portrait-replay.md) includes the SSH command, a separate 300,000-person synthetic browsing fixture and release verification.
-
-The published VidTIMIT research trial used 28 enrolled people and 102 independently recorded studio clips. The [corpus and evaluation report](docs/vidtimit43.md) lists download and publication commands, the frozen threshold, and held-out results including false identifications.
+The published VidTIMIT research trial used 28 enrolled people and 102 independently recorded studio clips. The [corpus and evaluation report](docs/vidtimit43.md) lists the frozen threshold and held-out results, including false identifications. Research code lives in `research/` and is not part of the runtime images. The [portrait-to-video walkthrough](docs/portrait-replay.md) and the evaluation still use the file-feed planner; they move to the RTSP simulator in the last step of Phase 3.

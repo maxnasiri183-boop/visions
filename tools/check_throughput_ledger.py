@@ -1,1 +1,0 @@
-../apps/feed/tests/check_throughput_ledger.py

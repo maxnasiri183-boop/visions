@@ -1,1 +1,0 @@
-../apps/feed/tests/check_rtsp_retention.py

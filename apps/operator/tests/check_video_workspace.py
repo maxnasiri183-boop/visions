@@ -1,6 +1,6 @@
 """Exercise the video-first workspace in Chromium using real retained pilot evidence.
 
-Run: CHROME_BIN=/path/to/chrome python tools/check_video_workspace.py --record
+Run: CHROME_BIN=/path/to/chrome python apps/operator/tests/check_video_workspace.py --record
 Playwright's FFmpeg is required for --record (python -m playwright install ffmpeg).
 The race and HTTP 503 happen only inside the test tab.
 """

@@ -18,7 +18,24 @@ from PIL import Image
 from visions_review.evidence import BUCKET, TOPIC, message_at, ready, row_after
 
 PRIVATE = Path("private")
-DOCKER = ["docker", "compose"]
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def detector_compose():
+    """`docker compose` command and service for the on-demand GPU detector job.
+
+    By default this uses the T4 deployment units and their versions; setting
+    COMPOSE_FILE (and optionally DETECTOR_SERVICE) selects another model.
+    """
+    service = os.getenv("DETECTOR_SERVICE", "detector-gpu")
+    if os.getenv("COMPOSE_FILE"):
+        return ["docker", "compose"], service
+    command = ["docker", "compose"]
+    for name in ("infra/t4/versions.env", os.getenv("SITE_ENV", "private/t4.env")):
+        command += ["--env-file", str(ROOT / name)]
+    for unit in ("backend", "review"):
+        command += ["-f", str(ROOT / "infra/units" / f"{unit}.yaml")]
+    return command, service
 
 
 def parse_ingest_time(value: str) -> datetime:
@@ -28,14 +45,15 @@ def parse_ingest_time(value: str) -> datetime:
 
 
 def run_worker(source, speed):
+    compose, service = detector_compose()
     output = subprocess.check_output(
-        DOCKER
+        compose
         + [
             "run",
             "--rm",
             "--no-deps",
             "-T",
-            os.getenv("DETECTOR_SERVICE", "detector"),
+            service,
             "/input/feed.mkv",
             source,
             "5",

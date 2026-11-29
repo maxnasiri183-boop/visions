@@ -1,4 +1,4 @@
-# A100 operator pilot
+# Operator workspace
 
 ## Open the pilot
 
@@ -17,7 +17,7 @@ ssh -N -o ExitOnForwardFailure=yes \
 | [Photo search](http://127.0.0.1:8092/?view=search) | Upload a photo or choose a private example. The second example is outside the gallery. Select its face, search, and open the matching moment in a result. A composed two-person example exercises the face picker. |
 | [Reference gallery](http://127.0.0.1:8092/?view=gallery) | Inspect a person's enrollment photo, the rejected-image examples, or an immutable published version. Gallery editing requires the host's private management key in `private/operator/.gallery-admin`. |
 | [Source health](http://127.0.0.1:8092/?view=health) | Compare last decoded frame, durable processed frame, latest searchable observation, queue age, schedule lateness and recent gaps. |
-| [Operator feed and search in Grafana](http://127.0.0.1:13000/d/visions-operator/operator-feed-and-search) | Check source health, effective frame rates, wall-clock delay, index and SQL visibility, and A100 use. The Routine Load drill-down shows partition progress and the last error. |
+| [Operator feed and search in Grafana](http://127.0.0.1:13000/d/visions-operator/operator-feed-and-search) | Check source health, effective frame rates, wall-clock delay, index and SQL visibility, and GPU use. The Routine Load drill-down shows partition progress and the last error. |
 | [CPU reference Review](http://127.0.0.1:8091/) | Start a selected-frame acceptance run at speed 1, or reopen and replay a saved observation. The sustained operator feed has its own durable occurrence history. |
 
 The server publishes these browser endpoints on loopback. Local SSH access grants access to the footage and searches. Keep the gallery key on the server and let gallery editors obtain it through their authorized SSH account.
@@ -39,9 +39,9 @@ Ubuntu 24.04.2 LTS runs Docker Engine with Compose, FFmpeg, ffprobe and the NVID
 
 ## Start, restart and verify
 
-For a prepared server, run `tools/start_operator.sh` from this checkout. Use `tools/start_operator.sh --build` after pulling code changes. This uses the existing private catalog, the last running feed ID and the existing storage volumes. An intentional new feed run can specify `FEED_RUN_ID`. Give only trusted operators shell access to the media directory.
+The operator UI/API and recognition worker are the `operator` unit; the recorder, detection worker, exporter and soak monitor are the `feed` unit. Deploy, roll back and verify them with `make deploy-operator`, `make deploy-feed`, `make rollback UNIT=<unit>` and `make check` ([deployment guide](deploy.md)). They keep the existing feed run (`FEED_RUN_ID` in `private/t4.env`) and storage. Give only trusted operators shell access to the media directory.
 
-For a fresh A100 server, provision the NVIDIA driver and CDI runtime, Docker Compose, FFmpeg with ffprobe, Python 3.12, Node.js 22 and npm. Run `tools/start_workspace.sh --gpu` for the original fixture, private environment file and backend images. Install the operator and optional research commands in a virtual environment with `python -m pip install ./apps/operator ./research/identity`. Set `OPERATOR_ROOT="$PWD/private/operator"` and `IDENTITY_YUNET="$PWD/private/yunet.onnx"`. Follow the sequence for downloading the private research media, enrolling references, checking capture separation and freezing thresholds. The initial data and model preparation precedes normal startup. [Research setup and evaluation](../research/identity/README.md)
+To prepare research data, install the operator and research commands in a virtual environment with `python -m pip install ./apps/operator ./research/identity`. Set `OPERATOR_ROOT="$PWD/private/operator"` and `IDENTITY_YUNET="$PWD/private/yunet.onnx"`. Follow the sequence for downloading the private research media, enrolling references, checking capture separation and freezing thresholds. [Research setup and evaluation](../research/identity/README.md)
 
 All original data and derived evidence are under `/home/ubuntu/visions/private/operator`, including `research/archives`, split manifests, model files, gallery snapshots, retained inputs, crops, uploaded probes, SQLite state and private screenshots. There are 10 VidTIMIT identities, 3 enrolled identities, 5 people in the catalog and 18 stream clips including an empty scene, an explicitly composed two-person clip and a degraded-quality test. Portraits and probe photos were exported from independently recorded sessions. Researchers should retain the original source notice and citation with the downloaded data. The pilot selected VidTIMIT after checking the agreement required for PaSC. [VidTIMIT creator and terms](https://www.conradsanderson.id.au/vidtimit/) · [PaSC access](https://cvrl.nd.edu/projects/data/)
 
@@ -51,12 +51,13 @@ To repeat the browser acceptance, install Playwright in the validation environme
 
 ```sh
 CHROME_BIN=/path/to/chrome python tools/check_operator_browser.py
-python tools/check_operator_catalog.py
 ```
 
 Chrome exercised the same two-face frame at 1365 and 390 CSS pixels, fullscreen, keyboard selection, reference navigation and return. Maximum box displacement from the fitted video geometry was 0.34 CSS pixels. An isolated missing-source test advanced from pending inference to a technical error. A 15-second controlled source outage became visible on the Persian source page in 2.44 seconds and cleared in 16.66 seconds. The production instance continued to serve the saved recordings during that outage.
 
-## Pilot measurements
+## Pilot measurements (A100 host, November 2026)
+
+These results come from the earlier A100 file-feed pilot and are kept as a record. The T4 RTSP deployment has not repeated them.
 
 The held-out identification evaluation used a three-person gallery at a frozen cosine threshold of 0.799078. The enrolled result was 1/1 correct (exact two-sided 95% interval 2.5%–100%). Independent unenrolled probes produced 0/3 false identifications (0%–70.76%). The planning target of FPIR ≤0.1% at 1,000 enrollees remains unverified.
 
@@ -72,7 +73,7 @@ The [soak report](http://127.0.0.1:8092/api/operator/soak) serves the latest dur
 
 ## Video workspace interface
 
-The React and TypeScript operator shell is Persian and RTL. The right navigation rail opens reviewed people (when the pilot is enabled), cameras, image search and the reference gallery. Cameras links to live sources, recordings and individual detections. A labeled menu provides the same destinations on small screens. Its search dialog (Ctrl/Cmd+K) searches gallery records and recently retained recordings, or opens an exact detection ID. Notifications read the source-health event log. The access menu links the English Operations and Grafana pages. The deployment grants private access through SSH and exposes a separate gallery-management key. The backend supplies no signed-in person profile or individual notification inbox.
+The React and TypeScript operator shell is Persian and RTL. The right navigation rail opens reviewed people (when the pilot is enabled), cameras, image search and the reference gallery. Cameras links to live sources, recordings and individual detections. A labeled menu provides the same destinations on small screens. Its search dialog (Ctrl/Cmd+K) searches gallery records and recently retained recordings, or opens an exact detection ID. Notifications read the source-health event log. The access menu links Grafana. The deployment grants private access through SSH and exposes a separate gallery-management key. The backend supplies no signed-in person profile or individual notification inbox.
 
 The desktop workspace devotes approximately 72% of the available width to the player. The evidence inspector stays beside it. The mobile inspector is a native dialog sheet with focus containment, Escape dismissal and return of focus to the selected box. Changing viewport width keeps the same player. Operator-facing text inherits `lang="fa" dir="rtl"`. Apply LTR isolation to media time, detection IDs, similarity scores and technical payloads. The video, overlays, filmstrip, ruler and progress bars always use physical LTR coordinates. A resize observer fits the overlay to the visible media rectangle, including letterboxing. Local Vazirmatn and its SIL license are in `apps/operator/frontend/public/font/`.
 
@@ -80,11 +81,13 @@ The light workspace uses semantic surface, text, border, forest-green action and
 
 Comparison retrieves the immutable decision for the selected observation and gallery version. A below-threshold result shows the observed crop, cosine similarity, and a neutral reference placeholder. The technical panel can recompute the pairwise cosine on demand from the stored embeddings. The continuous API has no on-demand image inference or manual replay endpoint. Technical disclosure includes the persisted Kafka offsets, SQL payload and original frame. For another appearance the app submits the observation's detection ID to the existing historical-search endpoint, opens its actual video/frame/face, and encodes the previous selection in the URL. The filmstrip samples the retained playable media; markers reflect observed events in the loaded frame window.
 
-Use the existing deployment script to rebuild and roll out the UI alone.
+To roll out the UI alone, build and pin the operator image and deploy its unit:
 
 ```sh
-cd /home/ubuntu/visions
-tools/start_operator.sh --ui-only
+make build-operator
+sed -i "s|^T4_OPERATOR_IMAGE=.*|T4_OPERATOR_IMAGE=visions-operator:$(git rev-parse HEAD)|" infra/t4/versions.env
+git commit infra/t4/versions.env -m "Deploy operator $(git rev-parse --short HEAD)"
+make deploy-operator
 ```
 
 Run the browser checks on the actual operator endpoint. The recording captures real private media and is stored with the screenshots under `private/operator/screens/video-workspace/`.
@@ -92,11 +95,11 @@ Run the browser checks on the actual operator endpoint. The recording captures r
 ```sh
 export CHROME_BIN=/tmp/visions-chrome/opt/google/chrome/chrome
 .venv/bin/python tools/check_operator_browser.py
-.venv/bin/python tools/check_video_workspace.py --record
+.venv/bin/python apps/operator/tests/check_video_workspace.py --record
 ```
 
 On the pilot, Chromium exercised 1920, 1440, 1280, 820 and 390 px viewports, fullscreen, keyboard operation and reduced motion. The 1440 px player and inspector measured 989 and 385 CSS pixels. The largest measured overlay error across the five sizes was 0.33 CSS pixels. The test also injected a delayed comparison response and an HTTP 503 inside its own browser tab. A current selection survived an actual live-source advance. Global gallery search, source notifications and the engineering links used the running services.
 
-The A100 host runs SFace recognition on the CPU. Its Compose worker uses four OpenCV threads. Set `RECOGNITION_OPENCV_THREADS` to override the worker thread count. A growing interval between frame ingestion and the saved identity decision can leave a detected face pending even when its Kafka event and SQL row are already visible. Compare recognition completions with incoming face observations, then check the age of the oldest pending observation on each source.
+The recognition worker runs SFace on the CPU with four OpenCV threads (about one core on the T4 host). Set `RECOGNITION_OPENCV_THREADS` to override the worker thread count. A growing interval between frame ingestion and the saved identity decision can leave a detected face pending even when its Kafka event and SQL row are already visible. Compare recognition completions with incoming face observations, then check the age of the oldest pending observation on each source.
 
 Live playback follows a short buffer of committed source timestamps. If detection stops advancing, playback holds at the last processed frame and resumes as new results arrive. Pausing or selecting an observation retains the operator's selected occurrence and frame.

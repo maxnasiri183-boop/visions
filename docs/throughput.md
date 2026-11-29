@@ -30,7 +30,7 @@ sudo docker exec -i visions-operator-feed-operator-exporter-1 python -u - --seco
 
 The test waits for a newly scheduled occurrence after each speed request and genuine decoded frame receipts. The 0.5× interval starts when the occurrence is within one second of schedule. It records observed and processed frame rates, counts zero-face and multi-face frames, and compares the exact set of IDs from completed occurrences with the corresponding StarRocks primary-key rows. For the common Prometheus scrapes inside each wall-clock interval, it compares the publication counter delta against actual Kafka records between their durable offsets. It compares the distinct SQL counter delta against the logical IDs between their SQL watermarks and queries those IDs in StarRocks.
 
-Run `python tools/check_throughput_ledger.py` in the project Python environment for a separate disposable SQLite check of rollback, pre-migration counts, restart, retried offset delivery and retention gaps.
+Run `make test-feed` (it includes `apps/feed/tests/check_throughput_ledger.py`) for a separate disposable SQLite check of rollback, pre-migration counts, restart, retried offset delivery and retention gaps.
 
 The last check republishes one saved immutable event into the same Kafka partition and waits until Routine Load and the publication counter cross the new offset. The count for that ID must still be one and its first SQL visibility timestamp must remain unchanged. The test prints its private JSON path under `private/operator/throughput/`. Per-scrape counts, UTC observation windows and replay IDs remain in that file.
 

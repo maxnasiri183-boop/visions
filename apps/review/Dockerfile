@@ -1,4 +1,4 @@
-ARG WORKER_IMAGE=visions-detector:latest
+ARG WORKER_IMAGE=visions-detector-gpu:latest
 ARG REVIEW_RUNTIME=cpu
 FROM ${WORKER_IMAGE} AS worker
 FROM python:3.12-slim-bookworm AS cpu

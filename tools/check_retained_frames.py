@@ -1,1 +1,0 @@
-../apps/operator/tests/check_retained_frames.py

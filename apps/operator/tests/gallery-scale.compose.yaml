@@ -5,7 +5,7 @@ services:
     environment: {GALLERY_FIXTURE: "1"}
     user: "${REVIEW_UID:-1000}:${REVIEW_GID:-1000}"
     volumes:
-      - ${GALLERY_SCALE_PATH:-./private/gallery-scale/300000}:/data
+      - ${GALLERY_SCALE_PATH:-../../../private/gallery-scale/300000}:/data
     ports: ["127.0.0.1:8094:8092"]
     restart: unless-stopped
     init: true

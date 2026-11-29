@@ -9,7 +9,7 @@
 | YuNet.detect input preparation | YuNetInput resizes and pads the frame, builds BGR planes and owns reusable CUDA input storage. | CPU can still use per-frame input allocation. Each GPU worker retains its own direct tensor until close. |
 | YuNet.detect inference, geometry and suppression | YuNet owns the ORT session, timing and kernel profiling. YuNetOutputs decodes stride tensors, clips source-space boxes and suppresses overlaps in descending score order. | Confidence, five landmarks, box geometry and actual CUDA execution are checked. |
 
-With initialized Compose services and the pinned fixture, run `python tools/characterize_worker.py` in the Review virtual environment. For CUDA, set `COMPOSE_FILE=compose.yaml:compose.gpu.yaml DETECTOR_SERVICE=detector-gpu`. The test uses fresh sources for positive and empty frames and replays both. Java unit tests run with `gradle test` on JDK 21.
+With initialized Compose services and the pinned fixture, run `python tools/characterize_worker.py` in the Review virtual environment. It uses the T4 GPU detector job from `infra/units` by default. The test uses fresh sources for positive and empty frames and replays both. Java unit tests run with `gradle test` on JDK 21.
 
 ## Continuous file clips
 

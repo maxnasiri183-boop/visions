@@ -1,23 +1,22 @@
 """Exercise persistent clip requests, resume, empty frames and canonical replay."""
 
 import json
-import os
 import subprocess
 import time
 from uuid import uuid4
 
-from acceptance import BUCKET, DOCKER, TOPIC, message_at, ready, row_after
+from acceptance import BUCKET, TOPIC, detector_compose, message_at, ready, row_after
 
 
 def main():
-    service = os.getenv("DETECTOR_SERVICE", "detector")
+    compose, service = detector_compose()
     source = "frame-check-" + uuid4().hex[:12]
     request = dict(source_id=source, clip="/input/feed.mkv", speed=4.0, scheduled_at=time.time() - 10)
     requests = [dict(request, request_id="first", start_index=9),
                 dict(request, request_id="retry", start_index=9),
                 dict(request, request_id="closed", start_index=20)]
     log = subprocess.check_output(
-        DOCKER + ["run", "--rm", "--no-deps", "-T", service, "serve"],
+        compose + ["run", "--rm", "--no-deps", "-T", service, "serve"],
         input="".join(json.dumps(row) + "\n" for row in requests), text=True,
         timeout=150)
     frames = [json.loads(line[12:]) for line in log.splitlines() if line.startswith("frame_event=")]

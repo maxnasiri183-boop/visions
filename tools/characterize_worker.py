@@ -1,22 +1,21 @@
 """Check a worker image against the deployed CPU/CUDA fixture contracts.
 
 Start the data services and create the private fixture as for acceptance.py.
-COMPOSE_FILE and DETECTOR_SERVICE select a particular worker service.
+By default the T4 GPU detector runs from infra/units; COMPOSE_FILE and DETECTOR_SERVICE select another.
 """
 
 import json
-import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 from uuid import uuid4
 
-from acceptance import BUCKET, DOCKER, ready
+from acceptance import BUCKET, detector_compose, ready
 
 
 def main():
-    service = os.getenv("DETECTOR_SERVICE", "detector")
+    compose, service = detector_compose()
     output = subprocess.check_output([sys.executable, "tools/acceptance.py", "--speed", "1"], text=True)
     result = re.search(r"^PASS (.+/report.json) \|", output, re.MULTILINE)
     assert result, output
@@ -39,7 +38,7 @@ def main():
         key = f"frames/{source}/{event['asset_sha256']}/{event['detector_version']}/v0/15.json"
         for rerun in (False, True):
             blank = subprocess.check_output(
-                DOCKER + ["run", "--rm", "--no-deps", "-T", service,
+                compose + ["run", "--rm", "--no-deps", "-T", service,
                           "/input/feed.mkv", source, "15", "2"], text=True)
             assert "detection_id=" not in blank and "decoded_frames=20 selected_frame=15" in blank
             stats, = [json.loads(line.removeprefix("frame_stats=")) for line in blank.splitlines()

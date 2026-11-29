@@ -13,5 +13,5 @@ Before a deployment, compare the checkout, image revision labels and actual moun
 
 - Put an executable, its build assets and its own tests in `apps/<name>/`. The operator React build and its serving API ship together. Keep Kafka, S3, SQL and filesystem clients with the application that calls them.
 - Add a JVM library to `libs/` when it has a named consumer and a public contract. Register its logical name in `settings.gradle`. Install Python applications from their `pyproject.toml` and exercise them from outside the checkout.
-- Put Compose files, environment wiring, provisioning and dashboards in `infra/`. Use `tools/compose` with canonical paths to anchor project and storage resolution. Keep credentials, media, models and databases outside Git.
+- Put Compose files, environment wiring, provisioning and dashboards in `infra/`. Each deployable unit has one Compose file in `infra/units/`, with image versions in `infra/t4/versions.env`; build and deploy through the `Makefile`. Keep credentials, media, models and databases outside Git.
 - Put offline experiments under `research/` and cross-application commands and acceptance checks in `tools/`. Keep an existing public launcher when moving its implementation. The [component and command map](docs/packaging.md) lists the current owners.
