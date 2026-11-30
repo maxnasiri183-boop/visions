@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import time
 from contextlib import closing
@@ -15,8 +16,13 @@ from kafka.errors import TopicAlreadyExistsError
 from .retention import pressure, usage
 from .db import DATA, connect, local, state
 
-BUCKET = "visions-operator"
-TOPIC = "face.operator.v1"
+# Where this feed publishes. The live operator uses the defaults; the on-demand
+# research instance sets its own so its detections never mix with live data.
+BUCKET = os.getenv("FEED_BUCKET", "visions-operator")
+TOPIC = os.getenv("FEED_TOPIC", "face.operator.v1")
+DATABASE = os.getenv("FEED_SQL_DATABASE", "visions_operator")
+if not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", DATABASE):
+    raise ValueError("FEED_SQL_DATABASE must be a lowercase SQL identifier")
 RETENTION = int(os.getenv("FEED_RETENTION_SECONDS", "3600"))
 
 
@@ -100,9 +106,9 @@ def provision():
         text = (
             open(os.getenv("VISIONS_DETECTIONS_SQL", "/feed/detections.sql"))
             .read()
-            .replace("visions.", "visions_operator.")
-            .replace("EXISTS visions;", "EXISTS visions_operator;")
-            .replace("USE visions;", "USE visions_operator;")
+            .replace("visions.", DATABASE + ".")
+            .replace("EXISTS visions;", f"EXISTS {DATABASE};")
+            .replace("USE visions;", f"USE {DATABASE};")
             .replace("face.detected.v1", TOPIC)
         )
         for statement in text.strip().rstrip(";").split(";"):
@@ -128,7 +134,7 @@ def visibility_loop():
                     ]
                     if ids:
                         c.execute(
-                            "SELECT * FROM visions_operator.face_detections WHERE detection_id IN %s",
+                            f"SELECT * FROM {DATABASE}.face_detections WHERE detection_id IN %s",
                             (tuple(ids),),
                         )
                         rows = c.fetchall()
@@ -291,7 +297,7 @@ def file_bytes(paths):
 
 def routine_load_progress():
     with sql() as remote, remote.cursor() as c:
-        c.execute("USE visions_operator")
+        c.execute(f"USE {DATABASE}")
         c.execute("SHOW ROUTINE LOAD FOR load_detections")
         return json.loads(c.fetchone()["Progress"])
 
@@ -394,7 +400,7 @@ def expire():
                         raise RuntimeError("Object expiry failed")
                 with sql() as remote, remote.cursor() as c:
                     c.execute(
-                        "DELETE FROM visions_operator.face_detections WHERE source_id IN ("
+                        f"DELETE FROM {DATABASE}.face_detections WHERE source_id IN ("
                         + ",".join(["%s"] * len(ids))
                         + ")",
                         ids,

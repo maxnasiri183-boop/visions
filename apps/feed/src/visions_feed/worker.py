@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from .backend import (
     BUCKET,
+    TOPIC,
     expire,
     provision,
     store,
@@ -207,8 +208,11 @@ def commit_frame(db, s3, occurrence, frame, metrics, recovery):
 
 
 def launch():
+    # The detector publishes where this feed observes: one bucket/topic setting.
+    env = {**os.environ, "DETECTION_BUCKET": BUCKET, "DETECTION_TOPIC": TOPIC}
     child = subprocess.Popen(
         ["/opt/worker/bin/detection-worker", "serve"],
+        env=env,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,

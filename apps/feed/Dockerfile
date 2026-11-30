@@ -6,7 +6,7 @@ RUN pip install --no-cache-dir /build && rm -rf /build
 COPY infra/starrocks/detections.sql /feed/
 WORKDIR /feed
 # Public Compose commands and site overrides invoke these filenames from /feed.
-RUN for job in planner rtsp exporter soak worker health; do \
+RUN for job in rtsp exporter soak worker health; do \
       printf 'from runpy import run_module\nrun_module("visions_feed.%s", run_name="__main__")\n' "$job" > "$job.py"; \
     done
 
@@ -15,7 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -r
 ARG VISIONS_REVISION=unrecorded
 LABEL org.opencontainers.image.revision=$VISIONS_REVISION
 ENTRYPOINT ["python"]
-CMD ["planner.py"]
+CMD ["rtsp.py"]
 
 FROM ${DETECTOR_IMAGE} AS worker
 COPY --from=package /usr/local/bin/python3.12 /usr/local/bin/python3.12

@@ -12,12 +12,7 @@ x-retention: &retention
 x-env: &env
   <<: *retention
   FEED_RUN_ID: ${FEED_RUN_ID:?set persistent run name}
-  FEED_KEEP_LIVE: ${FEED_KEEP_LIVE:-0}
-  FEED_RUN_HOURS: ${FEED_RUN_HOURS:-24}
-  FEED_SPEED: ${FEED_SPEED:-1}
   FEED_WORKERS: ${FEED_WORKERS:-2}
-  FEED_SOURCE_LIMIT: ${FEED_SOURCE_LIMIT:-8}
-  FEED_QUEUE_PER_SOURCE: ${FEED_QUEUE_PER_SOURCE:-2}
   FEED_RETENTION_SECONDS: ${FEED_RETENTION_SECONDS:-3600}
   OPERATOR_DATA: /data
 x-feed: &feed
@@ -58,8 +53,6 @@ services:
       ORT_PROVIDER: cuda
       MODEL_PATH: /models/yunet.onnx
       DETECTION_RETENTION_TAG: "retention=rolling"
-      DETECTION_BUCKET: visions-operator
-      DETECTION_TOPIC: face.operator.v1
       KAFKA_BROKERS: kafka:9092
       DB_HOST: starrocks
       S3_ENDPOINT: http://s3:9000

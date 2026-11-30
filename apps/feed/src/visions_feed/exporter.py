@@ -48,11 +48,11 @@ def dist(values):
 
 
 def routine_load():
-    from .backend import sql
+    from .backend import DATABASE, sql
 
     try:
         with sql() as db, db.cursor() as c:
-            c.execute("USE visions_operator")
+            c.execute(f"USE {DATABASE}")
             c.execute("SHOW ROUTINE LOAD FOR load_detections")
             job = c.fetchone()
         stats = json.loads(job["Statistic"])
@@ -76,14 +76,14 @@ def routine_load():
 
 def sample_populations():
     """Isolate table-wide counts from the fast, per-source telemetry loop."""
-    from .backend import sql
+    from .backend import DATABASE, sql
 
     global LEGACY_GALLERY
     while True:
         try:
             with sql() as db, db.cursor() as cursor:
                 cursor.execute(
-                    "SELECT count(*) AS n FROM visions_operator.face_detections"
+                    f"SELECT count(*) AS n FROM {DATABASE}.face_detections"
                 )
                 SQL_POPULATION.update(
                     value=cursor.fetchone()["n"], sampled_at=time.time(), available=True

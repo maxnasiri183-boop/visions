@@ -1,0 +1,63 @@
+# Unit: on-demand research instance (not part of `make deploy`). A detection
+# worker and a recognition worker process research clips registered with
+# `make research-clips` through the production code, in their own data
+# directory, Kafka topic, S3 bucket and StarRocks database. Nothing expires.
+# Start with `make deploy-research`, stop with `make stop-research`.
+name: visions-research
+x-logging: &logging
+  driver: json-file
+  options: {max-size: 5m, max-file: "2"}
+x-research: &research
+  user: "${REVIEW_UID:-1000}:${REVIEW_GID:-1000}"
+  init: true
+  restart: "no"
+  logging: *logging
+  networks: [backend]
+x-feed-env: &feed-env
+  OPERATOR_DATA: /data
+  FEED_RUN_ID: research
+  # Keep every research occurrence until the researcher removes the directory.
+  FEED_RETENTION_SECONDS: "3153600000"
+  FEED_BUCKET: visions-research
+  FEED_TOPIC: face.research.v1
+  FEED_SQL_DATABASE: visions_research
+services:
+  research-worker:
+    <<: *research
+    image: ${T4_FEED_IMAGE:?set in infra/t4/versions.env}
+    entrypoint: ["python", "worker.py"]
+    runtime: nvidia
+    environment:
+      <<: *feed-env
+      FEED_WORKERS: "1"
+      NVIDIA_VISIBLE_DEVICES: "0"
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      ORT_PROVIDER: cuda
+      MODEL_PATH: /models/yunet.onnx
+      DETECTION_RETENTION_TAG: "retention=research"
+      KAFKA_BROKERS: kafka:9092
+      DB_HOST: starrocks
+      S3_ENDPOINT: http://s3:9000
+      AWS_ACCESS_KEY_ID: visions-local
+      AWS_SECRET_ACCESS_KEY: ${S3_PASSWORD:?set S3_PASSWORD in private/t4.env}
+      NO_PROXY: kafka,s3,starrocks,localhost,127.0.0.1
+      JAVA_TOOL_OPTIONS: "-Xmx512m -XX:ActiveProcessorCount=2"
+    volumes:
+      - ${RESEARCH_DATA_HOST:-../../private/research}:/data
+      - ${YUNET_MODEL_HOST:?set absolute model path}:/models/yunet.onnx:ro
+  research-recognition:
+    <<: *research
+    image: ${T4_OPERATOR_IMAGE:?set in infra/t4/versions.env}
+    entrypoint: ["/usr/bin/setpriv", "--no-new-privs"]
+    command: ["python", "-m", "identity.worker", "--opencv-threads", "2"]
+    cap_drop: [ALL]
+    environment:
+      OPERATOR_ROOT: /data
+      OPERATOR_DATA: /data
+    volumes:
+      - ${RESEARCH_DATA_HOST:-../../private/research}:/data
+      - ${YUNET_MODEL_HOST:?set absolute model path}:/models/yunet.onnx:ro
+networks:
+  backend:
+    external: true
+    name: visions_default

@@ -1,6 +1,5 @@
 import { observePlayback, PlayButton } from "./playback";
 import { recordingMoment } from "./navigation";
-import { FeedSpeed } from "./FeedSpeed";
 import { FaceOverlay } from "./FaceOverlay";
 import {
   ArrowRight,
@@ -97,7 +96,6 @@ export function VideoPage({ route, go }: { route: Route; go: Link }) {
             </button>
           )}
           {live && list.value?.connection && <span role="status">{({online:"متصل",connecting:"در حال اتصال",storage_guard:"کمبود فضای ذخیره‌سازی",disconnected:"قطع اتصال"} as Record<string,string>)[list.value.connection] || list.value.connection}</span>}
-          {live && source && !list.value?.camera && <FeedSpeed key={source} source={source} />}
           <label className="inline-filter">
             <Camera />
             <span className="sr">منبع</span>

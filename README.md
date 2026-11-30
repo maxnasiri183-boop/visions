@@ -34,4 +34,4 @@ Data and models: [LFW on Hugging Face](https://huggingface.co/datasets/marceloha
 
 ## Research
 
-The published VidTIMIT research trial used 28 enrolled people and 102 independently recorded studio clips. The [corpus and evaluation report](docs/vidtimit43.md) lists the frozen threshold and held-out results, including false identifications. Research code lives in `research/` and is not part of the runtime images. The [portrait-to-video walkthrough](docs/portrait-replay.md) and the evaluation still use the file-feed planner; they move to the RTSP simulator in the last step of Phase 3.
+The published VidTIMIT research trial used 28 enrolled people and 102 independently recorded studio clips. The [corpus and evaluation report](docs/vidtimit43.md) lists the frozen threshold and held-out results, including false identifications. Research code lives in `research/` and is not part of the runtime images. Evaluation runs in an on-demand research instance (`make deploy-research`, then `make research-clips`) that processes the research clips with the production worker and recognition, separate from live data; see the [research guide](research/identity/README.md).

@@ -20,7 +20,7 @@ Within each occurrence, hits at most three frame indices apart can join one appe
 
 ## Prepare and verify the research pilot
 
-Use the operator Dockerfile’s `research` target, or install both Python distributions in a local Python 3.12 environment with FFmpeg and ffprobe on PATH. Set `OPERATOR_ROOT` to the absolute private operator-data directory and `IDENTITY_YUNET` to the pinned YuNet file. The application and worker need the same private directory. Use the following commands from the repo root for a **new private research setup**.
+Use the operator Dockerfile’s `research` target, or install both Python distributions in a local Python 3.12 environment with FFmpeg and ffprobe on PATH. Set `OPERATOR_ROOT` to the absolute research data directory, `$PWD/private/research` by default (`RESEARCH_DATA_HOST` in `private/t4.env` overrides it), and `IDENTITY_YUNET` to the pinned YuNet file. Keep research data out of the live operator directory: the live feed's 12 GiB cap would expire it, and its detections would mix with camera evidence. Use the following commands from the repo root for a **new private research setup**.
 
 ```sh
 python -m identity.setup --research-vidtimit
@@ -30,7 +30,14 @@ python -m identity.evaluate audit
 
 `identity.setup` alone installs only SFace. The research option downloads the 10 subject archives one at a time, checks them against the publisher's archive checksums and retains the original license page and PDF with the data. The output includes five separate private split manifests and source checksums. The empty scene uses eight timestamped CIRA/NOAA GOES-19 GeoColor captures. Keep the private source cache for exact replay after those files leave NOAA's rotating CDN. The quality example deliberately downsamples, blurs or underexposes an independent study stream. The two-person sequence is a spatial composition of two separately recorded moving subjects. Upload examples are still photographs exported from session 3. The multi-face picker combines two existing probes and contributes no extra independent trial.
 
-Start the operator feeder, detector and recognition service. When all original assets have a completed indexed occurrence, run these commands in order.
+Start the on-demand research instance and register the catalog clips. It runs the production detection worker and recognition on `private/research` with its own Kafka topic, S3 bucket and StarRocks database, and never expires research data. `make research-clips` queues one occurrence per clip in `catalog.json` and can be rerun after the catalog grows; `RESEARCH_SPEED=4` plays clips faster than real time.
+
+```sh
+make deploy-research
+make research-clips
+```
+
+When all original assets have a completed indexed occurrence, run these commands in order, then `make stop-research`.
 
 ```sh
 python -m identity.evaluate freeze
@@ -38,7 +45,7 @@ python -m identity.evaluate measure
 python -m identity.extend
 ```
 
-The extension appends the two genuine, separately recorded session-2 speech takes for every person in the stream. Wait until each clip has one completed indexed occurrence, then run `python -m identity.evaluate extended`. It keeps the original thresholds and records its own expanded leakage audit. Its private report includes expected appearances, the chosen asset-to-occurrence mapping and the actual detection IDs responsible for each result. Frame, identity and thumbnail evidence stay under `OPERATOR_ROOT`. Expiring a feed occurrence removes its indexed vectors and decisions on the next sweep, normally within ten seconds. Uploaded probes are bounded to 100 and expire after 24 hours. Gallery references persist for historical review. The recognition readiness heartbeat is `/tmp/visions-recognition.ready` inside the worker container.
+The extension appends the two genuine, separately recorded session-2 speech takes for every person in the stream. Run `make research-clips` again, wait until each clip has one completed indexed occurrence, then run `python -m identity.evaluate extended`. It keeps the original thresholds and records its own expanded leakage audit. Its private report includes expected appearances, the chosen asset-to-occurrence mapping and the actual detection IDs responsible for each result. Frame, identity and thumbnail evidence stay under `OPERATOR_ROOT`. Expiring a feed occurrence removes its indexed vectors and decisions on the next sweep, normally within ten seconds. Uploaded probes are bounded to 100 and expire after 24 hours. Gallery references persist for historical review. The recognition readiness heartbeat is `/tmp/visions-recognition.ready` inside the worker container.
 
 ## Measured quality
 

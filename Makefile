@@ -6,6 +6,7 @@
 #   make deploy             deploy every unit from versions.env (or deploy-<unit>)
 #   make check              compare the running host with the unit files and versions
 #   make rollback UNIT=feed restore the previous versions.env and redeploy one unit (or all)
+#   make deploy-research    start the on-demand research instance; make research-clips, make stop-research
 #
 # Units: backend monitoring review simulator camera4 feed operator.
 # Image versions live in infra/t4/versions.env (tracked); secrets and site
@@ -15,7 +16,7 @@
 SHELL := /bin/bash
 .SHELLFLAGS := -euo pipefail -c
 .DEFAULT_GOAL := help
-.PHONY: help test build release deploy check rollback frontend clean-tree \
+.PHONY: help test build release deploy check rollback frontend clean-tree research-clips stop-research \
         test-detector test-feed test-operator test-deploy \
         build-detector build-review build-feed build-operator
 
@@ -36,7 +37,7 @@ OPERATOR := visions-operator:$(REV)
 LABEL := --build-arg VISIONS_REVISION=$(REV)
 
 help:
-> @sed -n '2,13p' Makefile | sed 's/^# \{0,1\}//'
+> @sed -n '2,14p' Makefile | sed 's/^# \{0,1\}//'
 
 # ---------------------------------------------------------------- tests
 
@@ -63,7 +64,7 @@ test-operator:
 
 # Every unit renders with the tracked versions, and build contexts admit exactly their inputs.
 test-deploy:
-> for unit in $(UNITS); do $(call compose,$$unit) --profile '*' config -q && echo "unit $$unit renders"; done
+> for unit in $(UNITS) research; do $(call compose,$$unit) --profile '*' config -q && echo "unit $$unit renders"; done
 > python3 tools/check_build_contexts.py | grep -E '^(PASS|FAIL)'
 
 # ---------------------------------------------------------------- images
@@ -127,6 +128,16 @@ deploy-monitoring:
 > docker kill -s HUP visions-prometheus-1 >/dev/null
 > docker restart visions-container-monitor-1 visions-host-metrics-1 >/dev/null
 > python3 tools/check_units.py monitoring
+
+# On-demand research instance (infra/units/research.yaml); not part of `make deploy`.
+# Register the clips listed in private/research/catalog.json, then evaluate with
+# OPERATOR_ROOT=private/research python -m identity.evaluate ...
+RESEARCH_SPEED ?= 1
+research-clips:
+> $(call compose,research) run --rm --no-deps -T --entrypoint python research-worker -m visions_feed.clips /data/catalog.json --speed $(RESEARCH_SPEED)
+
+stop-research:
+> $(call compose,research) stop
 
 check:
 > python3 tools/check_units.py

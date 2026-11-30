@@ -45,7 +45,7 @@ To prepare research data, install the operator and research commands in a virtua
 
 All original data and derived evidence are under `/home/ubuntu/visions/private/operator`, including `research/archives`, split manifests, model files, gallery snapshots, retained inputs, crops, uploaded probes, SQLite state and private screenshots. There are 10 VidTIMIT identities, 3 enrolled identities, 5 people in the catalog and 18 stream clips including an empty scene, an explicitly composed two-person clip and a degraded-quality test. Portraits and probe photos were exported from independently recorded sessions. Researchers should retain the original source notice and citation with the downloaded data. The pilot selected VidTIMIT after checking the agreement required for PaSC. [VidTIMIT creator and terms](https://www.conradsanderson.id.au/vidtimit/) · [PaSC access](https://cvrl.nd.edu/projects/data/)
 
-Completed occurrences normally retain full evidence for one hour. A bounded list of pinned occurrences protects demonstration URLs. Source archives and the gallery have separate lifetimes. See the measured disk budget and the private retention test. [Continuous feed and retention](operator-feed.md)
+Camera recordings are kept up to the 12 GiB recording cap, oldest first; a bounded list of pinned occurrences protects demonstration URLs, and source archives and the gallery have separate lifetimes. [Cameras and retention](../apps/feed-simulator/README.md)
 
 To repeat the browser acceptance, install Playwright in the validation environment and provide a Chromium executable. The check uses the private pilot splits, verifies face coordinates and seek targets, and writes screenshots only under the private operator directory.
 
@@ -67,7 +67,7 @@ The refactored speed-1 CPU acceptance passed at detection ID `def509ed-1ac9-4b70
 
 Under active load the new Grafana source-health series changed from 1 to 0 and back to 1 during a second controlled interruption. Grafana observed the transitions at 3.96 and 19.12 seconds after the 15-second fault began. The independently collected SQL progress, index backlog and throughput series also changed under real load.
 
-One CUDA source met real-time input rate on the fixed throughput corpus. No tested level met every provisional latency gate. At eight sources, the feed processed 75.83 FPS and the complete pipeline drained at 20.87 FPS. P95 time to searchable results reached 95.98 s with 2,427 observations waiting for CPU recognition. The one-stream comparison measured YuNet inference p95 of 3.24 ms on the A100 and 16.62 ms on CPU. [Full-product CPU and GPU measurements](operator-capacity.md)
+One CUDA source met real-time input rate on the fixed throughput corpus. No tested level met every provisional latency gate. At eight sources, the feed processed 75.83 FPS and the complete pipeline drained at 20.87 FPS. P95 time to searchable results reached 95.98 s with 2,427 observations waiting for CPU recognition. The one-stream comparison measured YuNet inference p95 of 3.24 ms on the A100 and 16.62 ms on CPU.
 
 The [soak report](http://127.0.0.1:8092/api/operator/soak) serves the latest durable status and automatically switches to the final report after the observation window drains. The same run is visible on the Persian source-health page. On this host the measured window began at 2026-11-24 02:46:14 UTC and ends at 2026-11-25 02:46:14 UTC. Its artifacts are under `/home/ubuntu/visions/private/operator/soaks/operator-soak-20261124-a100/`.
 
