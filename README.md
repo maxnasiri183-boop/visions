@@ -1,5 +1,7 @@
 # Visions
 
+[راهنمای فارسی معماری و بازبینی تصمیم‌ها](docs/fa/README.md) · [Agent working agreements](AGENTS.md)
+
 Visions records RTSP cameras on a single Tesla T4 host, detects faces with YuNet on the GPU, publishes each detection through Kafka to StarRocks, and recognizes people against a versioned reference gallery. Operators use a Persian web workspace for live video, retained recordings and gallery search. Engineers use the Review workspace and Grafana.
 
 - **Build, test and deploy.** Everything runs through the root `Makefile` (`make test`, `make build`, `make deploy-<unit>`, `make check`). See the [deployment guide](docs/deploy.md) and the [host runbook](docs/runbook-t4.md).
