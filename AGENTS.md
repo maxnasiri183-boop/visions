@@ -15,3 +15,10 @@ Before a deployment, compare the checkout, image revision labels and actual moun
 - Add a JVM library to `libs/` when it has a named consumer and a public contract. Register its logical name in `settings.gradle`. Install Python applications from their `pyproject.toml` and exercise them from outside the checkout.
 - Put Compose files, environment wiring, provisioning and dashboards in `infra/`. Each deployable unit has one Compose file in `infra/units/`, with image versions in `infra/t4/versions.env`; build and deploy through the `Makefile`. Keep credentials, media, models and databases outside Git.
 - Put offline experiments under `research/` and cross-application commands and acceptance checks in `tools/`. Keep an existing public launcher when moving its implementation. The [component and command map](docs/packaging.md) lists the current owners.
+
+## Working with human review
+
+- For changes to identity decisions, operator behavior or component ownership, start with the [Persian reader guide](docs/fa/README.md). Follow its links to the relevant implementation and tests. The English runbooks own commands; the Persian guides explain what the operator sees and why it matters.
+- Check the status of each relevant decision. A reviewer’s observation is context. Record the observable requirement and its acceptance example before treating a suggestion as an implementation decision. If comments conflict, surface the trade-off in that record.
+- When a change affects a documented decision, update the corresponding Persian page in the same change. Link evidence and state what was checked, at which revision, and under which conditions. For a docs-only change, check links and examples; use measured results from their original report.
+- Preserve dissent, unresolved questions, and attributed reviewer input. When a decision changes, record the date, rationale, and replacement. Mark a human decision accepted only when its review outcome is recorded. Keep identifying media, embeddings, credentials and private incident details out of public docs.
