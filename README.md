@@ -6,7 +6,7 @@ Visions records RTSP cameras on a single Tesla T4 host, detects faces with YuNet
 
 - **Build, test and deploy.** Everything runs through the root `Makefile` (`make test`, `make build`, `make deploy-<unit>`, `make check`). See the [deployment guide](docs/deploy.md) and the [host runbook](docs/runbook-t4.md).
 - **Find a component.** The [packaging guide](docs/packaging.md) maps each command to its source, dependencies and deployment unit. The [contributor guide](AGENTS.md) explains where new code belongs. The [refactoring plan](docs/refactoring-plan.md) records the current architecture decisions.
-- **Decisions and how we work.** Significant choices are discussed in GitHub issues and recorded in [docs/decisions](docs/decisions/README.md). The proposed workflow for AI-assisted development is [decision 0001](docs/decisions/0001-ai-assisted-development-workflow.md).
+- **Decisions and how we work.** All work is committed to `main`; there are no other branches. Significant choices are discussed in GitHub issues and recorded in Persian in [docs/fa/decisions](docs/fa/decisions/). The proposed workflow for AI-assisted development is [decision 002](docs/fa/decisions/002-ai-development-workflow.md).
 - **Cameras and retention.** The [feed simulator guide](apps/feed-simulator/README.md) covers the RTSP test cameras, the 12 GiB recording cap, live face overlays and recognition.
 
 ## Operator workspace

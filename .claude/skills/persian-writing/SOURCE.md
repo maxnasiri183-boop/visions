@@ -8,4 +8,6 @@ Left out to keep the repository small; fetch them from the upstream repository i
 - `assets/fonts/` and `scripts/install_fonts.sh`, `scripts/download_fonts.py`. The operator already ships Vazirmatn in `apps/operator/frontend/public/font/`.
 - `universal/`, `docs/`, `evals/`, `tests/` and the plugin manifest.
 
+Known issue at this commit: `persian_cleanup.py --edit` turns `../` in Markdown links into `./` (and `../../` into `././`), breaking relative links. Review its diff and restore the links.
+
 To update, copy the same files from a newer upstream commit and change the commit above.

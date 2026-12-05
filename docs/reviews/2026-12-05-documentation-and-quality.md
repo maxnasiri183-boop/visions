@@ -1,6 +1,6 @@
 # Documentation and quality review, 2026-12-05
 
-Report · Snapshot · Verified 2026-12-05 at `4b77115`. Not updated after this date; the follow-up is [decision 0001](../decisions/0001-ai-assisted-development-workflow.md).
+Report · Snapshot · Verified 2026-12-05 at `4b77115`. Not updated after this date; the follow-up is [decision 002](../fa/decisions/002-ai-development-workflow.md).
 
 Scope: every Markdown file, the `Makefile`, packaging, tests and Git history, read against the goals of a commercial, scalable product developed mainly by AI agents under one owner.
 
@@ -16,8 +16,8 @@ Scope: every Markdown file, the `Makefile`, packaging, tests and Git history, re
 
 | # | Severity | Finding | Evidence | Proposed fix |
 |---|---|---|---|---|
-| 1 | High | Decisions and approvals are not traceable | The last 35 commits on `main` (first-parent) were pushed directly; PRs stopped after #31. The reasoning lives in chat sessions. | Pull requests for every change; decision records; branch protection (0001 §2–3) |
-| 2 | High | No automated quality gate | No CI workflow, no lint or format configuration, 3 Java test classes, no frontend tests; Python checks are scripts that print `PASS`; `make test` needs the T4's deployed images | CI with the host-independent targets, `ruff`, navigation unit tests, visual regression (0001 §3) |
+| 1 | High | Decisions and approvals are not traceable | The last 35 commits on `main` (first-parent) were pushed directly; PRs stopped after #31. The reasoning lives in chat sessions. | Decisions discussed in issues and recorded in the repository; local and CI gates on a single branch (002 §2–4) |
+| 2 | High | No automated quality gate | No CI workflow, no lint or format configuration, 3 Java test classes, no frontend tests; Python checks are scripts that print `PASS`; `make test` needs the T4's deployed images | CI with the host-independent targets, `ruff`, navigation unit tests, visual regression (002 §4) |
 | 3 | High | Design documents point at a layout that no longer exists | 165 broken relative links in `docs/design/` (`../../operator/src/…`, `../../identity/…`, `../../web/static/…`, `compose.*.yaml`); the approved reference images in `visions-final-design-references/` are not in the repository | Re-point links to `apps/operator/…`; add the references or record where they live; mark the audit as a dated snapshot |
 | 4 | Medium | Guides describe removed components | `operator.md` lists a "CPU reference Review" and the A100 deployment as current; `review.md` is titled "file-feed"; `workspace-validation.md` describes Operations and links a missing `benchmark.md`; `deploy.md` still says legacy root Compose files exist until Phase 3; the design IA keeps `:8091/operations` | Split each into a current guide and a dated report; remove or banner the history |
 | 5 | Medium | Plan status is out of date | `refactoring-plan.md` progress ends at Phase 2, while commits `10588ff`, `26ec8c9`, `62c02a1`, `16b66be` and `cd2ef28` delivered Phase 3 items | Record Phase 3 status and deviations; move current priorities to `docs/roadmap.md` |
