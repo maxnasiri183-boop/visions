@@ -28,6 +28,7 @@ Build, test and deployment commands are in the [deployment guide](deploy.md). Ea
 | Feed regression | `apps/feed/tests/check_*.py` (run by `make test-feed` on disposable stores). |
 | Operator evidence | `tools/check_identity_first.py` uses a temporary fixture (`make test-operator`). `apps/operator/tests/check_retained_frames.py` and `tools/check_operator_decoder.py` read retained media. `tools/check_gallery_replay.py`, `tools/check_operator_browser.py`, `tools/check_identified_browser.py` and `apps/operator/tests/check_video_workspace.py` drive the operator UI with Playwright. `tools/pin_review_example.py` preserves a chosen private example. |
 | Gallery scale | `tools/gallery_scale.py` generates synthetic galleries; `apps/operator/tests/gallery-scale.compose.yaml` serves one on loopback port 8094. See the [scale guide](gallery-scale.md). |
+| Diagrams | `tools/render_diagram.py` turns draw.io XML into an editable `docs/diagrams/*.drawio.svg` and an optional PNG preview, using the pinned draw.io viewer and Playwright. |
 | Deployment | `tools/check_units.py` compares the host with the unit files; `tools/check_deployed_revision.sh` checks served revisions and assets; `tools/check_build_contexts.py` checks each Docker build context's exact file set. |
 
 ## Layout
